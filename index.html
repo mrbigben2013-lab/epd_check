@@ -213,6 +213,7 @@
       font-size: 14px;
       line-height: 1.5;
     }
+
     .results {
       display: none;
       margin-top: 28px;
@@ -417,6 +418,7 @@
       color: #94a3b8;
       margin-top: 6px;
     }
+
     .details-box {
       background: #f8fafc;
       border: 1px solid var(--border-color);
@@ -628,6 +630,7 @@
     </div>
   </div>
 </div>
+
 <script>
   const dropZone = document.getElementById('dropZone');
   const fileInput = document.getElementById('fileInput');
@@ -647,6 +650,7 @@
   const reconcileDetails = document.getElementById('reconcileDetails');
 
   let wasmBinaryCache = null;
+  let unrarModuleCache = null;
   let lastStats = null;
   let libsReadyPromise = null;
 
@@ -729,18 +733,35 @@
   }
 
   async function getUnrarEngine() {
-    if (typeof unrar === 'undefined') {
+    if (!unrarModuleCache) {
       updateProgress(4, 'Подключение модуля RAR...', 'Загрузка распаковщика...');
-      await loadScriptWithFallback([
-        'https://fastly.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/js/unrar.min.js',
-        'https://gcore.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/js/unrar.min.js'
-      ]);
+      const moduleUrls = [
+        'https://esm.sh/node-unrar-js@2.0.2',
+        'https://fastly.jsdelivr.net/npm/node-unrar-js@2.0.2/+esm',
+        'https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/+esm'
+      ];
+      for (const url of moduleUrls) {
+        try {
+          const mod = await import(url);
+          if (mod && (mod.createExtractorFromData || (mod.default && mod.default.createExtractorFromData))) {
+            unrarModuleCache = mod.createExtractorFromData ? mod : mod.default;
+            break;
+          }
+        } catch (e) {
+          console.warn('Зеркало RAR недоступно:', url, e);
+        }
+      }
+      if (!unrarModuleCache) {
+        throw new Error('Не удалось загрузить модуль распаковки RAR ни с одного зеркала.');
+      }
     }
+
     if (!wasmBinaryCache) {
       updateProgress(7, 'Загрузка ядра RAR...', 'Инициализация WebAssembly...');
       const wasmUrls = [
         'https://fastly.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/js/unrar.wasm',
-        'https://gcore.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/js/unrar.wasm'
+        'https://gcore.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/js/unrar.wasm',
+        'https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/js/unrar.wasm'
       ];
       for (const url of wasmUrls) {
         try {
@@ -755,7 +776,8 @@
         throw new Error('Не удалось загрузить модуль unrar.wasm.');
       }
     }
-    return wasmBinaryCache;
+
+    return { unrarModule: unrarModuleCache, wasmBinary: wasmBinaryCache };
   }
 
   function updateReconciliation() {
@@ -812,6 +834,7 @@
   }
 
   formulaSelect.addEventListener('change', updateReconciliation);
+
   dropZone.addEventListener('dragover', (e) => {
     e.preventDefault();
     dropZone.classList.add('dragover');
@@ -941,12 +964,12 @@
           if (idx % 5 === 0) await yieldToUI();
         }
       } else if (isRar) {
-        const wasmBinary = await getUnrarEngine();
+        const { unrarModule, wasmBinary } = await getUnrarEngine();
         updateProgress(15, 'Чтение RAR-архива...', 'Загрузка данных в память...');
         await yieldToUI();
 
         const archiveData = await file.arrayBuffer();
-        const extractor = await unrar.createExtractorFromData({
+        const extractor = await unrarModule.createExtractorFromData({
           wasmBinary,
           data: archiveData
         });
