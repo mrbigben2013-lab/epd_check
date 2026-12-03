@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Сверка архива: ЕПД по страницам PDF и Реестру</title>
+  <title>Сверка архива: PDF и Реестр Excel</title>
   <style>
     :root {
       --bg-gradient: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
@@ -33,7 +33,7 @@
 
     .container {
       background: var(--card-bg);
-      max-width: 980px;
+      max-width: 960px;
       width: 100%;
       padding: 36px;
       border-radius: 20px;
@@ -245,7 +245,14 @@
       word-break: break-all;
     }
 
-    .btn-copy {
+    .archive-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn-action {
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -257,16 +264,27 @@
       font-weight: 500;
       color: var(--text-main);
       cursor: pointer;
+      transition: all 0.15s ease;
     }
 
-    .btn-copy:hover {
+    .btn-action:hover {
       background: #f1f5f9;
     }
 
-    .btn-copy.copied {
+    .btn-action.copied {
       background: #f0fdf4;
       border-color: #86efac;
       color: #15803d;
+    }
+
+    .btn-export {
+      background: #4f46e5;
+      border-color: #4f46e5;
+      color: #ffffff;
+    }
+
+    .btn-export:hover {
+      background: #4338ca;
     }
 
     .reconcile-box {
@@ -328,12 +346,18 @@
 
     .cards {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16px;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
       margin-bottom: 24px;
     }
 
-    @media (max-width: 820px) {
+    @media (max-width: 840px) {
+      .cards {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 560px) {
       .cards {
         grid-template-columns: repeat(2, 1fr);
       }
@@ -342,17 +366,11 @@
       }
     }
 
-    @media (max-width: 520px) {
-      .cards {
-        grid-template-columns: 1fr;
-      }
-    }
-
     .card {
       background: #ffffff;
       border: 1px solid var(--border-color);
       border-radius: 16px;
-      padding: 20px 16px;
+      padding: 18px 14px;
       position: relative;
       overflow: hidden;
       box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
@@ -369,29 +387,28 @@
 
     .card.indigo::before { background: #6366f1; }
     .card.blue::before { background: #0ea5e9; }
-    .card.violet::before { background: #8b5cf6; }
     .card.amber::before { background: #f59e0b; }
     .card.emerald::before { background: #10b981; }
-    .card.rose::before { background: #f43f5e; }
+    .card.rose::before { background: #e11d48; }
 
     .card-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       margin-bottom: 12px;
     }
 
     .card-label {
-      font-size: 13px;
-      font-weight: 500;
+      font-size: 12px;
+      font-weight: 600;
       color: var(--text-muted);
+      line-height: 1.25;
     }
 
     .card-icon {
-      min-width: 30px;
-      height: 30px;
-      padding: 0 6px;
+      width: 28px;
+      height: 28px;
       border-radius: 8px;
       display: flex;
       align-items: center;
@@ -403,20 +420,19 @@
 
     .card.indigo .card-icon { background: #eef2ff; color: #4f46e5; }
     .card.blue .card-icon { background: #e0f2fe; color: #0284c7; }
-    .card.violet .card-icon { background: #ede9fe; color: #7c3aed; }
     .card.amber .card-icon { background: #fef3c7; color: #d97706; }
     .card.emerald .card-icon { background: #d1fae5; color: #059669; }
     .card.rose .card-icon { background: #ffe4e6; color: #e11d48; }
 
     .card-value {
-      font-size: 30px;
+      font-size: 28px;
       font-weight: 700;
       color: var(--text-main);
       line-height: 1.1;
     }
 
     .card-sub {
-      font-size: 12px;
+      font-size: 11px;
       color: #94a3b8;
       margin-top: 6px;
     }
@@ -530,7 +546,7 @@
       </div>
       <div>
         <h1>Проверка и сверка архивов</h1>
-        <p class="subtitle">Сверка ЕПД по страницам PDF и Реестру Excel, подсчет Текущих (0 и 2), Объединенных (1) и Задолженности &gt; 1 года (2)</p>
+        <p class="subtitle">Сверка ЕПД по страницам PDF с ЕПД по Реестру и анализ статусов</p>
       </div>
     </div>
     <div class="security-pill">Локально в браузере</div>
@@ -568,9 +584,19 @@
   <div class="results" id="results">
     <div class="archive-bar">
       <div class="archive-name" id="archiveFileName">archive.zip</div>
-      <button class="btn-copy" id="copyBtn" type="button">
-        <span id="copyBtnText">Скопировать итоги</span>
-      </button>
+      <div class="archive-actions">
+        <button class="btn-action" id="copyBtn" type="button">
+          <span id="copyBtnText">Скопировать итоги</span>
+        </button>
+        <button class="btn-action btn-export" id="exportXlsxBtn" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Скачать итоги (.xlsx)</span>
+        </button>
+      </div>
     </div>
 
     <div class="reconcile-box" id="reconcileBox">
@@ -581,40 +607,31 @@
     </div>
 
     <div class="cards">
-      <div class="card indigo">
-        <div class="card-header">
-          <span class="card-label">PDF-файлов</span>
-          <div class="card-icon">PDF</div>
-        </div>
-        <div class="card-value" id="pdfFilesCount">0</div>
-        <div class="card-sub">документов в архиве</div>
-      </div>
-
       <div class="card blue">
         <div class="card-header">
           <span class="card-label">ЕПД по страницам PDF</span>
-          <div class="card-icon">Σ</div>
+          <div class="card-icon">PDF</div>
         </div>
         <div class="card-value" id="totalPages">0</div>
-        <div class="card-sub">всего страниц в PDF</div>
+        <div class="card-sub" id="pdfFilesSub">файлов: 0</div>
       </div>
 
-      <div class="card violet">
+      <div class="card indigo">
         <div class="card-header">
           <span class="card-label">ЕПД по Реестру</span>
-          <div class="card-icon">ЕПД</div>
+          <div class="card-icon">Σ</div>
         </div>
         <div class="card-value" id="totalExcelRows">0</div>
-        <div class="card-sub">заполненных строк в таблице</div>
+        <div class="card-sub">все заполненные строки</div>
       </div>
 
       <div class="card amber">
         <div class="card-header">
           <span class="card-label">Текущие</span>
-          <div class="card-icon">0 + 2</div>
+          <div class="card-icon">0+2</div>
         </div>
         <div class="card-value" id="countCurrent">0</div>
-        <div class="card-sub">значения «0» и «2» (ст. 7, лист 1)</div>
+        <div class="card-sub">значения «0» и «2» (ст. 7)</div>
       </div>
 
       <div class="card emerald">
@@ -622,17 +639,17 @@
           <span class="card-label">Объединенные</span>
           <div class="card-icon">1</div>
         </div>
-        <div class="card-value" id="countCombined">0</div>
-        <div class="card-sub">значение «1» (ст. 7, лист 1)</div>
+        <div class="card-value" id="countMerged">0</div>
+        <div class="card-sub">значение «1» (ст. 7)</div>
       </div>
 
       <div class="card rose">
         <div class="card-header">
-          <span class="card-label">Задолженность больше года</span>
+          <span class="card-label">Задолженность &gt; года</span>
           <div class="card-icon">2</div>
         </div>
-        <div class="card-value" id="countDebtOverYear">0</div>
-        <div class="card-sub">значение «2» (ст. 7, лист 1)</div>
+        <div class="card-value" id="countDebtYear">0</div>
+        <div class="card-sub">значение «2» (ст. 7)</div>
       </div>
     </div>
 
@@ -659,6 +676,7 @@
   const detailsList = document.getElementById('detailsList');
   const copyBtn = document.getElementById('copyBtn');
   const copyBtnText = document.getElementById('copyBtnText');
+  const exportXlsxBtn = document.getElementById('exportXlsxBtn');
   const reconcileBox = document.getElementById('reconcileBox');
   const reconcileStatus = document.getElementById('reconcileStatus');
   const reconcileDetails = document.getElementById('reconcileDetails');
@@ -794,7 +812,12 @@
     return { unrarModule: unrarModuleCache, wasmBinary: wasmBinaryCache };
   }
 
-  function updateReconciliation() {
+  function isRowNonEmpty(row) {
+    if (!row || !Array.isArray(row)) return false;
+    return row.some(cell => cell !== undefined && cell !== null && String(cell).trim() !== '');
+  }
+
+  function renderReconciliation() {
     if (!lastStats) return;
     const {
       fileName,
@@ -802,8 +825,8 @@
       totalPdfPages,
       totalExcelRows,
       countCurrent,
-      countCombined,
-      countDebtOverYear,
+      countMerged,
+      countDebtYear,
       excelFound
     } = lastStats;
 
@@ -831,9 +854,9 @@
     reconcileDetails.innerHTML = `
       <div class="reconcile-stat"><span>ЕПД по страницам PDF:</span> <b>${totalPdfPages.toLocaleString('ru-RU')}</b></div>
       <div class="reconcile-stat"><span>ЕПД по Реестру:</span> <b>${totalExcelRows.toLocaleString('ru-RU')}</b></div>
-      <div class="reconcile-stat"><span>Текущие (0 и 2):</span> <b>${countCurrent.toLocaleString('ru-RU')}</b></div>
-      <div class="reconcile-stat"><span>Объединенные (1):</span> <b>${countCombined.toLocaleString('ru-RU')}</b></div>
-      <div class="reconcile-stat"><span>Задолженность больше года (2):</span> <b>${countDebtOverYear.toLocaleString('ru-RU')}</b></div>
+      <div class="reconcile-stat"><span>Текущие:</span> <b>${countCurrent.toLocaleString('ru-RU')}</b></div>
+      <div class="reconcile-stat"><span>Объединенные:</span> <b>${countMerged.toLocaleString('ru-RU')}</b></div>
+      <div class="reconcile-stat"><span>Задолженность &gt; года:</span> <b>${countDebtYear.toLocaleString('ru-RU')}</b></div>
     `;
 
     lastStats.summaryText = [
@@ -842,11 +865,10 @@
       `PDF-файлов: ${pdfFilesCount}`,
       `ЕПД по страницам PDF: ${totalPdfPages}`,
       `ЕПД по Реестру: ${totalExcelRows}`,
-      `Текущие (0 и 2): ${countCurrent}`,
-      `Объединенные (1): ${countCombined}`,
-      `Задолженность больше года (2): ${countDebtOverYear}`
-    ].join('
-');
+      `Текущие: ${countCurrent}`,
+      `Объединенные: ${countMerged}`,
+      `Задолженность больше года: ${countDebtYear}`
+    ].join('\n');
   }
 
   dropZone.addEventListener('dragover', (e) => {
@@ -887,6 +909,32 @@
     }
   });
 
+  exportXlsxBtn.addEventListener('click', () => {
+    if (!lastStats || typeof XLSX === 'undefined') return;
+
+    const { fileName, totalExcelRows, countCurrent, countMerged } = lastStats;
+
+    const sheetData = [
+      ['Архив', 'Количество ЕПД (строк в таблице)', 'Из них текущих', 'Из них объединенных'],
+      [fileName, totalExcelRows, countCurrent, countMerged]
+    ];
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(sheetData);
+
+    ws['!cols'] = [
+      { wch: 36 },
+      { wch: 34 },
+      { wch: 20 },
+      { wch: 24 }
+    ];
+
+    XLSX.utils.book_append_sheet(wb, ws, 'Итоги');
+
+    const baseName = fileName.replace(/\.(zip|rar)$/i, '');
+    XLSX.writeFile(wb, `Итоги_${baseName}.xlsx`);
+  });
+
   function showError(msg) {
     errorBox.innerHTML = msg;
     errorBox.style.display = 'block';
@@ -894,7 +942,7 @@
   }
 
   function isSystemOrHiddenFile(filePath) {
-    const fileName = filePath.split(/[/\]/).pop();
+    const fileName = filePath.split(/[/\\]/).pop();
     return filePath.includes('__MACOSX') || fileName.startsWith('._') || fileName.startsWith('~$');
   }
 
@@ -1021,8 +1069,8 @@
       let totalPdfPages = 0;
       let totalExcelRows = 0;
       let countCurrent = 0;
-      let countCombined = 0;
-      let countDebtOverYear = 0;
+      let countMerged = 0;
+      let countDebtYear = 0;
       let excelFound = false;
 
       const totalTargetFiles = extractedFiles.length;
@@ -1058,16 +1106,13 @@
 
             let fileRowsCount = 0;
             let fileCurrent = 0;
-            let fileCombined = 0;
-            let fileDebtOverYear = 0;
+            let fileMerged = 0;
+            let fileDebtYear = 0;
             const targetColIndex = 6; // 7-й столбец (G)
 
             for (let i = 0; i < rows.length; i++) {
               const row = rows[i];
-              if (!row) continue;
-
-              const hasAnyData = row.some(cell => cell !== undefined && cell !== null && String(cell).trim() !== '');
-              if (!hasAnyData) continue;
+              if (!isRowNonEmpty(row)) continue;
 
               fileRowsCount++;
 
@@ -1077,23 +1122,23 @@
                 if (strVal === '0') {
                   fileCurrent++;
                 } else if (strVal === '1') {
-                  fileCombined++;
+                  fileMerged++;
                 } else if (strVal === '2') {
                   fileCurrent++;
-                  fileDebtOverYear++;
+                  fileDebtYear++;
                 }
               }
             }
 
             totalExcelRows += fileRowsCount;
             countCurrent += fileCurrent;
-            countCombined += fileCombined;
-            countDebtOverYear += fileDebtOverYear;
+            countMerged += fileMerged;
+            countDebtYear += fileDebtYear;
 
             addFileRow(
               'xlsx',
               `${item.name} (${firstSheetName})`,
-              `Кол-во ЕПД: ${fileRowsCount}  |  Текущие: ${fileCurrent}  |  Объединенные: ${fileCombined}  |  Задолженность > 1 года: ${fileDebtOverYear}`
+              `Кол-во ЕПД: ${fileRowsCount} | Текущие: ${fileCurrent} | Объединенные: ${fileMerged} | Задолж. > года: ${fileDebtYear}`
             );
           } catch (xlsErr) {
             console.warn('Ошибка чтения Excel:', item.name, xlsErr);
@@ -1110,12 +1155,12 @@
       await yieldToUI();
 
       document.getElementById('archiveFileName').textContent = file.name;
-      document.getElementById('pdfFilesCount').textContent = pdfFilesCount.toLocaleString('ru-RU');
       document.getElementById('totalPages').textContent = totalPdfPages.toLocaleString('ru-RU');
+      document.getElementById('pdfFilesSub').textContent = `файлов: ${pdfFilesCount.toLocaleString('ru-RU')}`;
       document.getElementById('totalExcelRows').textContent = totalExcelRows.toLocaleString('ru-RU');
       document.getElementById('countCurrent').textContent = countCurrent.toLocaleString('ru-RU');
-      document.getElementById('countCombined').textContent = countCombined.toLocaleString('ru-RU');
-      document.getElementById('countDebtOverYear').textContent = countDebtOverYear.toLocaleString('ru-RU');
+      document.getElementById('countMerged').textContent = countMerged.toLocaleString('ru-RU');
+      document.getElementById('countDebtYear').textContent = countDebtYear.toLocaleString('ru-RU');
       document.getElementById('itemsTotalBadge').textContent = `Обработано файлов: ${extractedFiles.length}`;
 
       lastStats = {
@@ -1124,13 +1169,13 @@
         totalPdfPages,
         totalExcelRows,
         countCurrent,
-        countCombined,
-        countDebtOverYear,
+        countMerged,
+        countDebtYear,
         excelFound,
         summaryText: ''
       };
 
-      updateReconciliation();
+      renderReconciliation();
 
       progressBox.style.display = 'none';
       results.style.display = 'block';
