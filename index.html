@@ -33,7 +33,7 @@
 
     .container {
       background: var(--card-bg);
-      max-width: 860px;
+      max-width: 880px;
       width: 100%;
       padding: 36px;
       border-radius: 20px;
@@ -314,14 +314,25 @@
     .reconcile-box.mismatch .reconcile-status { color: #b91c1c; }
     .reconcile-box.warning .reconcile-status { color: #b45309; }
 
-    .formula-select {
-      padding: 7px 12px;
-      border-radius: 8px;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
+    .header-check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
       font-size: 13px;
       font-weight: 500;
       color: var(--text-main);
+      background: #ffffff;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .header-check-label input {
+      accent-color: var(--primary);
+      width: 15px;
+      height: 15px;
       cursor: pointer;
     }
 
@@ -386,7 +397,7 @@
 
     .card-label {
       font-size: 13px;
-      font-weight: 500;
+      font-weight: 600;
       color: var(--text-muted);
     }
 
@@ -399,6 +410,7 @@
       justify-content: center;
       font-weight: 700;
       font-size: 13px;
+      flex-shrink: 0;
     }
 
     .card.indigo .card-icon { background: #eef2ff; color: #4f46e5; }
@@ -528,7 +540,7 @@
       </div>
       <div>
         <h1>Проверка и сверка архивов</h1>
-        <p class="subtitle">Подсчет страниц PDF, анализ 7-го столбца (G) Excel и автоматическая сверка</p>
+        <p class="subtitle">Сравнение страниц PDF со строками Excel и подсчет «Текущие» / «Объединенные»</p>
       </div>
     </div>
     <div class="security-pill">Локально в браузере</div>
@@ -574,11 +586,10 @@
     <div class="reconcile-box" id="reconcileBox">
       <div class="reconcile-top">
         <div class="reconcile-status" id="reconcileStatus">Проверка сверки...</div>
-        <select class="formula-select" id="formulaSelect" title="Правило расчета ожидаемых страниц по реестру">
-          <option value="0_is_1__1_is_2">Формула: «0» = 1 стр., «1» = 2 стр.</option>
-          <option value="0_is_0__1_is_1">Формула: «0» = 0 стр., «1» = 1 стр.</option>
-          <option value="0_is_1__1_is_1">Формула: «0» + «1» = по 1 стр. каждая запись</option>
-        </select>
+        <label class="header-check-label" title="Если первая строка в Excel — это названия столбцов, она не будет учитываться при сравнении">
+          <input type="checkbox" id="hasHeaderCheckbox" checked>
+          1-я строка в Excel — заголовок
+        </label>
       </div>
       <div class="reconcile-details" id="reconcileDetails"></div>
     </div>
@@ -586,38 +597,38 @@
     <div class="cards">
       <div class="card indigo">
         <div class="card-header">
-          <span class="card-label">PDF-файлов</span>
+          <span class="card-label">Страниц PDF</span>
           <div class="card-icon">PDF</div>
         </div>
-        <div class="card-value" id="pdfFilesCount">0</div>
-        <div class="card-sub">документов в архиве</div>
+        <div class="card-value" id="totalPages">0</div>
+        <div class="card-sub" id="pdfFilesSub">в 0 файлах PDF</div>
       </div>
 
       <div class="card blue">
         <div class="card-header">
-          <span class="card-label">Страниц PDF</span>
-          <div class="card-icon">Σ</div>
+          <span class="card-label">Строк в Excel</span>
+          <div class="card-icon">≡</div>
         </div>
-        <div class="card-value" id="totalPages">0</div>
-        <div class="card-sub">факт по всем PDF</div>
+        <div class="card-value" id="excelRowsCount">0</div>
+        <div class="card-sub">на 1-м листе таблицы</div>
       </div>
 
       <div class="card amber">
         <div class="card-header">
-          <span class="card-label">Значений «0»</span>
+          <span class="card-label">Текущие</span>
           <div class="card-icon">0</div>
         </div>
-        <div class="card-value" id="countZeros">0</div>
-        <div class="card-sub">столбец 7 (G), лист 1</div>
+        <div class="card-value" id="countCurrent">0</div>
+        <div class="card-sub">значение «0» (ст. 7)</div>
       </div>
 
       <div class="card emerald">
         <div class="card-header">
-          <span class="card-label">Значений «1»</span>
+          <span class="card-label">Объединенные</span>
           <div class="card-icon">1</div>
         </div>
-        <div class="card-value" id="countOnes">0</div>
-        <div class="card-sub">столбец 7 (G), лист 1</div>
+        <div class="card-value" id="countCombined">0</div>
+        <div class="card-sub">значение «1» (ст. 7)</div>
       </div>
     </div>
 
@@ -644,7 +655,7 @@
   const detailsList = document.getElementById('detailsList');
   const copyBtn = document.getElementById('copyBtn');
   const copyBtnText = document.getElementById('copyBtnText');
-  const formulaSelect = document.getElementById('formulaSelect');
+  const hasHeaderCheckbox = document.getElementById('hasHeaderCheckbox');
   const reconcileBox = document.getElementById('reconcileBox');
   const reconcileStatus = document.getElementById('reconcileStatus');
   const reconcileDetails = document.getElementById('reconcileDetails');
@@ -782,58 +793,65 @@
 
   function updateReconciliation() {
     if (!lastStats) return;
-    const { fileName, pdfFilesCount, totalPdfPages, countZeros, countOnes, excelFound } = lastStats;
+    const {
+      fileName,
+      pdfFilesCount,
+      totalPdfPages,
+      rawExcelRows,
+      excelFilesCount,
+      countCurrent,
+      countCombined,
+      excelFound
+    } = lastStats;
 
     if (!excelFound) {
       reconcileBox.className = 'reconcile-box warning';
       reconcileStatus.textContent = '⚠️ Сверка невозможна: в архиве нет Excel-файла';
-      reconcileDetails.innerHTML = `<div class="reconcile-stat"><span>Факт PDF:</span> <b>${totalPdfPages.toLocaleString('ru-RU')} стр.</b></div>`;
+      reconcileDetails.innerHTML = `<div class="reconcile-stat"><span>Страниц в PDF:</span> <b>${totalPdfPages.toLocaleString('ru-RU')}</b></div>`;
+      document.getElementById('excelRowsCount').textContent = '0';
       return;
     }
 
-    const mode = formulaSelect.value;
-    let expectedPages = 0;
+    // Если включена галочка «1-я строка в Excel — заголовок», вычитаем по 1 строке заголовка на каждый Excel-файл
+    const effectiveExcelRows = hasHeaderCheckbox.checked
+      ? Math.max(0, rawExcelRows - excelFilesCount)
+      : rawExcelRows;
 
-    if (mode === '0_is_1__1_is_2') {
-      expectedPages = countZeros * 1 + countOnes * 2;
-    } else if (mode === '0_is_0__1_is_1') {
-      expectedPages = countOnes * 1;
-    } else if (mode === '0_is_1__1_is_1') {
-      expectedPages = countZeros + countOnes;
-    }
+    document.getElementById('excelRowsCount').textContent = effectiveExcelRows.toLocaleString('ru-RU');
 
-    const diff = totalPdfPages - expectedPages;
+    const diff = totalPdfPages - effectiveExcelRows;
     let statusLabel = '';
 
     if (diff === 0) {
       reconcileBox.className = 'reconcile-box match';
-      statusLabel = '✅ Сходится идеально';
+      statusLabel = '✅ Сходится: страниц PDF ровно столько же, сколько строк в Excel';
       reconcileStatus.textContent = statusLabel;
     } else {
       reconcileBox.className = 'reconcile-box mismatch';
       const sign = diff > 0 ? '+' : '';
-      statusLabel = `❌ Расхождение: ${sign}${diff.toLocaleString('ru-RU')} стр.`;
+      statusLabel = `❌ Расхождение: ${sign}${diff.toLocaleString('ru-RU')} (PDF vs строки Excel)`;
       reconcileStatus.textContent = statusLabel;
     }
 
     reconcileDetails.innerHTML = `
-      <div class="reconcile-stat"><span>Факт в PDF:</span> <b>${totalPdfPages.toLocaleString('ru-RU')} стр.</b></div>
-      <div class="reconcile-stat"><span>Ожидалось по Excel:</span> <b>${expectedPages.toLocaleString('ru-RU')} стр.</b></div>
-      <div class="reconcile-stat"><span>Записей (0 + 1):</span> <b>${(countZeros + countOnes).toLocaleString('ru-RU')}</b></div>
+      <div class="reconcile-stat"><span>Страниц в PDF:</span> <b>${totalPdfPages.toLocaleString('ru-RU')}</b></div>
+      <div class="reconcile-stat"><span>Строк в Excel:</span> <b>${effectiveExcelRows.toLocaleString('ru-RU')}</b></div>
+      <div class="reconcile-stat"><span>Текущие (0):</span> <b>${countCurrent.toLocaleString('ru-RU')}</b></div>
+      <div class="reconcile-stat"><span>Объединенные (1):</span> <b>${countCombined.toLocaleString('ru-RU')}</b></div>
     `;
 
     lastStats.summaryText = [
       `Архив: ${fileName}`,
       `Статус сверки: ${statusLabel}`,
       `PDF-файлов: ${pdfFilesCount}`,
-      `Всего страниц PDF (факт): ${totalPdfPages}`,
-      `Ожидалось страниц по Excel: ${expectedPages}`,
-      `Значений «0» (ст. 7): ${countZeros}`,
-      `Значений «1» (ст. 7): ${countOnes}`
+      `Всего страниц PDF: ${totalPdfPages}`,
+      `Строк в Excel: ${effectiveExcelRows}`,
+      `Текущие (0): ${countCurrent}`,
+      `Объединенные (1): ${countCombined}`
     ].join('\n');
   }
 
-  formulaSelect.addEventListener('change', updateReconciliation);
+  hasHeaderCheckbox.addEventListener('change', updateReconciliation);
 
   dropZone.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -910,6 +928,11 @@
     li.appendChild(info);
     li.appendChild(metric);
     detailsList.appendChild(li);
+  }
+
+  function isRowEmpty(row) {
+    if (!row || !Array.isArray(row)) return true;
+    return row.every(cell => cell === undefined || cell === null || String(cell).trim() === '');
   }
 
   async function processArchive(file) {
@@ -1005,8 +1028,10 @@
 
       let pdfFilesCount = 0;
       let totalPdfPages = 0;
-      let countZeros = 0;
-      let countOnes = 0;
+      let rawExcelRows = 0;
+      let excelFilesCount = 0;
+      let countCurrent = 0;
+      let countCombined = 0;
       let excelFound = false;
 
       const totalTargetFiles = extractedFiles.length;
@@ -1035,32 +1060,43 @@
         if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
           try {
             excelFound = true;
+            excelFilesCount++;
             const workbook = XLSX.read(item.buffer, { type: 'array' });
             const firstSheetName = workbook.SheetNames[0];
             const worksheet = workbook.Sheets[firstSheetName];
             const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
 
-            let fileZeros = 0;
-            let fileOnes = 0;
-            const targetColIndex = 6;
+            let fileNonEmptyRows = 0;
+            let fileCurrent = 0;
+            let fileCombined = 0;
+            const targetColIndex = 6; // 7-й столбец (G)
 
             for (let i = 0; i < rows.length; i++) {
               const row = rows[i];
-              if (!row) continue;
+              if (isRowEmpty(row)) continue;
+
+              fileNonEmptyRows++;
+
               const cellValue = row[targetColIndex];
               if (cellValue !== undefined && cellValue !== null) {
                 const strVal = String(cellValue).trim();
                 if (strVal === '0') {
-                  fileZeros++;
+                  fileCurrent++;
                 } else if (strVal === '1') {
-                  fileOnes++;
+                  fileCombined++;
                 }
               }
             }
 
-            countZeros += fileZeros;
-            countOnes += fileOnes;
-            addFileRow('xlsx', `${item.name} (${firstSheetName})`, `«0»: ${fileZeros}  |  «1»: ${fileOnes}`);
+            rawExcelRows += fileNonEmptyRows;
+            countCurrent += fileCurrent;
+            countCombined += fileCombined;
+
+            addFileRow(
+              'xlsx',
+              `${item.name} (${firstSheetName})`,
+              `Строк: ${fileNonEmptyRows}  |  Текущие: ${fileCurrent}  |  Объединенные: ${fileCombined}`
+            );
           } catch (xlsErr) {
             console.warn('Ошибка чтения Excel:', item.name, xlsErr);
             addFileRow('warn', `${item.name} (ошибка чтения таблицы)`, 'Ошибка');
@@ -1076,18 +1112,20 @@
       await yieldToUI();
 
       document.getElementById('archiveFileName').textContent = file.name;
-      document.getElementById('pdfFilesCount').textContent = pdfFilesCount.toLocaleString('ru-RU');
       document.getElementById('totalPages').textContent = totalPdfPages.toLocaleString('ru-RU');
-      document.getElementById('countZeros').textContent = countZeros.toLocaleString('ru-RU');
-      document.getElementById('countOnes').textContent = countOnes.toLocaleString('ru-RU');
+      document.getElementById('pdfFilesSub').textContent = `в ${pdfFilesCount.toLocaleString('ru-RU')} файлах PDF`;
+      document.getElementById('countCurrent').textContent = countCurrent.toLocaleString('ru-RU');
+      document.getElementById('countCombined').textContent = countCombined.toLocaleString('ru-RU');
       document.getElementById('itemsTotalBadge').textContent = `Обработано файлов: ${extractedFiles.length}`;
 
       lastStats = {
         fileName: file.name,
         pdfFilesCount,
         totalPdfPages,
-        countZeros,
-        countOnes,
+        rawExcelRows,
+        excelFilesCount,
+        countCurrent,
+        countCombined,
         excelFound,
         summaryText: ''
       };
