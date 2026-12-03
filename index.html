@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Сверка архива: PDF и Реестр Excel</title>
-  <script src="https://cloudflare.com"></script>
+  <script src="https://yastatic.net" onerror="this.src='https://bootcdn.net'"></script>
+  <script src="https://bootcdn.net"></script>
+  <script src="https://bootcdn.net"></script>
   <script src="https://jsdelivr.net"></script>
-  <script src="https://unpkg.com"></script>
-  <script src="https://cloudflare.com"></script>
   <style>
     :root {
       --bg-gradient: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
@@ -678,7 +678,7 @@
   async function getUnrarWasm() {
     if (!wasmBinaryCache) {
       updateProgress(5, 'Загрузка модуля RAR...', 'Подключение распаковщика WebAssembly');
-      const response = await fetch('https://jsdelivr.net');
+       const response = await fetch('https://jsdelivr.net');
       if (!response.ok) {
         throw new Error('Не удалось загрузить модуль unrar.wasm.');
       }
