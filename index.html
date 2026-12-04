@@ -113,41 +113,33 @@
       border-color: var(--primary);
     }
     button.primary:hover:not(:disabled) { background: var(--primary-hover); }
-    button.secondary-blue {
-      background: #eff6ff;
-      color: #1d4ed8;
-      border-color: #bfdbfe;
+    button.secondary {
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
     }
-    button.secondary-blue:hover:not(:disabled) { background: #dbeafe; }
+    button.secondary:hover:not(:disabled) { background: #334155; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
 
+    /* Archive tabs */
     .tabs-bar {
       display: none;
       flex-wrap: wrap;
       gap: 8px;
       margin-bottom: 16px;
-      padding: 10px 14px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      align-items: center;
     }
-    .tabs-label {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--muted);
-      margin-right: 4px;
-    }
+    .tabs-bar.visible { display: flex; }
     .tab-btn {
-      padding: 6px 12px;
-      border-radius: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
       font-size: 13px;
       font-weight: 600;
+      background: var(--card);
       border: 1px solid var(--border);
-      background: #f8fafc;
       color: var(--text);
       cursor: pointer;
     }
+    .tab-btn:hover { background: #f1f5f9; }
     .tab-btn.active {
       background: var(--primary);
       color: #fff;
@@ -234,7 +226,7 @@
   <header>
     <div class="badge-top">Локально в браузере</div>
     <h1>Проверка и сверка архивов</h1>
-    <p class="subtitle">Пакетная сверка архивов по страницам PDF, разделам (Улицы / Дома) и реестру Excel</p>
+    <p class="subtitle">Пакетный подсчет ЕПД по страницам PDF, улицам и домам (подразделы 1-го уровня) и реестру Excel</p>
   </header>
 
   <div class="dropzone" id="dropzone">
@@ -256,14 +248,11 @@
     <div class="actions">
       <button id="copyBtn" disabled>Скопировать итоги</button>
       <button id="downloadCurrentBtn" class="primary" disabled>Скачать: Текущие/объединенные (.xlsx)</button>
-      <button id="downloadDebtBtn" class="secondary-blue" disabled>Скачать: Долговые (.xlsx)</button>
+      <button id="downloadDebtBtn" class="secondary" disabled>Скачать: Долговые (.xlsx)</button>
     </div>
   </div>
 
-  <div class="tabs-bar" id="tabsBar">
-    <span class="tabs-label">Архивы (ID задания):</span>
-    <div id="tabsContainer" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
-  </div>
+  <div class="tabs-bar" id="tabsBar"></div>
 
   <div class="check-banner" id="checkBanner">Проверка сверки...</div>
 
@@ -327,7 +316,7 @@
     <div class="card">
       <div class="card-header">
         <span class="card-title">Задолженность &gt; года</span>
-        <span class="card-pill">2 / I</span>
+        <span class="card-pill">2 / I+пусто J</span>
       </div>
       <div class="card-value" id="valDebt">0</div>
     </div>
@@ -335,7 +324,7 @@
 
   <div class="details-box">
     <div class="details-head">
-      <h3 id="detailsTitle">Детализация по файлам</h3>
+      <h3>Детализация по файлам</h3>
       <span class="details-count" id="filesCountLabel">0 файлов</span>
     </div>
     <div class="table-wrap">
@@ -345,7 +334,7 @@
             <th>Файл</th>
             <th>Тип</th>
             <th>Страниц / Строк</th>
-            <th>Улицы / Дома (1-й ур.) / Детали</th>
+            <th>Детализация</th>
           </tr>
         </thead>
         <tbody id="detailsBody"></tbody>
@@ -355,8 +344,8 @@
 </div>
 
 <script type="module">
-  import { createExtractorFromData } from 'https://unpkg.com/node-unrar-js@2.0.2/dist/esm/index.js';
-  window.__createRarExtractor = createExtractorFromData;
+  import { createExtractorFromData } from 'https://esm.sh/node-unrar-js@2.0.2/esm/index.browser.js';
+  window.unrarCreateExtractor = createExtractorFromData;
 </script>
 
 <script>
@@ -365,18 +354,17 @@
   const statusText = document.getElementById('statusText');
   const fileNameLabel = document.getElementById('fileNameLabel');
   const progressFill = document.getElementById('progressFill');
+  const tabsBar = document.getElementById('tabsBar');
   const checkBanner = document.getElementById('checkBanner');
   const copyBtn = document.getElementById('copyBtn');
   const downloadCurrentBtn = document.getElementById('downloadCurrentBtn');
   const downloadDebtBtn = document.getElementById('downloadDebtBtn');
   const detailsBody = document.getElementById('detailsBody');
   const filesCountLabel = document.getElementById('filesCountLabel');
-  const detailsTitle = document.getElementById('detailsTitle');
-  const tabsBar = document.getElementById('tabsBar');
-  const tabsContainer = document.getElementById('tabsContainer');
 
-  let archiveReports = [];
+  let archiveResults = [];
   let activeIndex = 0;
+  let unrarWasmBinary = null;
 
   dropzone.addEventListener('click', (e) => {
     if (e.target !== fileInput) {
@@ -411,24 +399,24 @@
     statusText.textContent = `${text} ${percent}%`;
   }
 
-  // Извлечение последнего шестизначного значения (ровно 6 цифр подряд) после "_" перед таким значением
+  // Извлечение последнего шестизначного числа, находящегося строго между "_" и "_"
   function extractTaskId(filename) {
-    const baseName = filename.replace(/\.(zip|rar)$/i, '');
-    // Ищем все вхождения: "_" за которым идут ровно 6 цифр (не являющиеся частью более длинного числа)
-    const matches = [...baseName.matchAll(/_(\d{6})(?!\d)/g)];
+    const baseName = filename.replace(/\.[^/.]+$/, '');
+    // Ищем все вхождения вида _123456_ (с учетом пересечений, например _123456_789012_)
+    const matches = [...baseName.matchAll(/_(\d{6})(?=_)/g)];
     if (matches.length > 0) {
       return matches[matches.length - 1][1];
     }
-    // Резервный вариант: если нет "_", ищем последнее отдельно стоящее 6-значное число в имени
-    const fallbackMatches = [...baseName.matchAll(/(?<!\d)(\d{6})(?!\d)/g)];
+    // Резервный вариант, если шестизначное число стоит после последнего "_"
+    const fallbackMatches = [...baseName.matchAll(/_(\d{6})(?!\d)/g)];
     if (fallbackMatches.length > 0) {
       return fallbackMatches[fallbackMatches.length - 1][1];
     }
-    const digits = baseName.replace(/\D/g, '');
-    return digits.slice(-6) || baseName;
+    const allDigits = baseName.replace(/\D/g, '');
+    return allDigits.slice(-6) || baseName;
   }
 
-  async function countPdfStructure(pdfDoc) {
+  async function countPdfOutlineLevels(pdfDoc) {
     const outline = await pdfDoc.getOutline();
     if (!outline || outline.length === 0) {
       return { streets: 0, houses: 0 };
@@ -443,30 +431,15 @@
     return { streets, houses };
   }
 
-  async function extractRarFiles(arrayBuffer) {
-    if (!window.__createRarExtractor) {
-      throw new Error('Модуль распаковки RAR ещё загружается. Подождите пару секунд и повторите.');
-    }
-    const wasmResponse = await fetch('https://unpkg.com/node-unrar-js@2.0.2/dist/esm/unrar.wasm');
-    const wasmBinary = await wasmResponse.arrayBuffer();
-    const extractor = await window.__createRarExtractor({
-      wasmBinary,
-      data: arrayBuffer
-    });
-    const extracted = extractor.extract();
-    const result = [];
-    for (const file of extracted.files) {
-      if (!file.fileHeader.flags.directory && !file.fileHeader.name.startsWith('__MACOSX')) {
-        result.push({
-          name: file.fileHeader.name,
-          buffer: file.extraction.buffer
-        });
-      }
-    }
-    return result;
+  async function getUnrarWasm() {
+    if (unrarWasmBinary) return unrarWasmBinary;
+    const resp = await fetch('https://unpkg.com/node-unrar-js@2.0.2/esm/js/unrar.wasm');
+    if (!resp.ok) throw new Error('Не удалось загрузить модуль распаковки RAR');
+    unrarWasmBinary = await resp.arrayBuffer();
+    return unrarWasmBinary;
   }
 
-  async function processSingleArchive(file) {
+  async function extractSingleArchive(file) {
     const ext = file.name.split('.').pop().toLowerCase();
     let extractedFiles = [];
 
@@ -478,8 +451,25 @@
         extractedFiles.push({ name: entry.name, buffer: buf });
       }
     } else if (ext === 'rar') {
-      const buf = await file.arrayBuffer();
-      extractedFiles = await extractRarFiles(buf);
+      if (!window.unrarCreateExtractor) {
+        throw new Error('Модуль распаковки RAR еще загружается, попробуйте снова через 2 секунды.');
+      }
+      const wasmBinary = await getUnrarWasm();
+      const archiveBuffer = await file.arrayBuffer();
+      const extractor = await window.unrarCreateExtractor({
+        wasmBinary,
+        data: archiveBuffer
+      });
+      const extracted = extractor.extract();
+      for (const item of extracted.files) {
+        if (!item.fileHeader.flags.directory && item.extraction) {
+          const buf = item.extraction.buffer.slice(
+            item.extraction.byteOffset,
+            item.extraction.byteOffset + item.extraction.byteLength
+          );
+          extractedFiles.push({ name: item.fileHeader.name, buffer: buf });
+        }
+      }
     }
 
     let pdfFilesCount = 0;
@@ -491,6 +481,7 @@
     let countCurrent = 0;
     let countMerged = 0;
     let countDebt = 0;
+
     const details = [];
 
     for (const item of extractedFiles) {
@@ -500,7 +491,7 @@
         pdfFilesCount++;
         const pdf = await pdfjsLib.getDocument({ data: item.buffer }).promise;
         const pages = pdf.numPages;
-        const { streets, houses } = await countPdfStructure(pdf);
+        const { streets, houses } = await countPdfOutlineLevels(pdf);
 
         totalPdfPages += pages;
         totalStreets += streets;
@@ -510,7 +501,7 @@
           name: item.name,
           type: 'PDF',
           count: pages,
-          info: `Улиц: ${streets} | Домов: ${houses}`
+          info: `Улицы: ${streets} | Дома (1 ур.): ${houses}`
         });
       } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
         const workbook = XLSX.read(item.buffer, { type: 'array' });
@@ -526,8 +517,8 @@
           if (!row || row.every(cell => String(cell).trim() === '')) continue;
 
           fileRows++;
-          const valI = String(row[8] ?? '').trim(); // 9-й столбец (I)
-          const valJ = String(row[9] ?? '').trim(); // 10-й столбец (J)
+          const valI = String(row[8] ?? '').trim();
+          const valJ = String(row[9] ?? '').trim();
 
           if (valJ === '0') {
             fCurr++;
@@ -570,27 +561,22 @@
     };
   }
 
-  function renderActiveReport(index) {
-    activeIndex = index;
-    const rep = archiveReports[index];
-    if (!rep) return;
+  function renderActiveArchive() {
+    if (!archiveResults.length) return;
+    const res = archiveResults[activeIndex];
 
-    document.querySelectorAll('.tab-btn').forEach((btn, idx) => {
-      btn.classList.toggle('active', idx === index);
-    });
+    fileNameLabel.textContent = `Активный архив: ${res.archive} (ID: ${res.taskId}) — всего загружено: ${archiveResults.length}`;
+    document.getElementById('valPdfFiles').textContent = res.pdfFilesCount;
+    document.getElementById('valPdfPages').textContent = res.totalPdfPages;
+    document.getElementById('valStreets').textContent = res.totalStreets;
+    document.getElementById('valHouses').textContent = res.totalHouses;
+    document.getElementById('valXlsRows').textContent = res.totalXlsRows;
+    document.getElementById('valCurrent').textContent = res.countCurrent;
+    document.getElementById('valMerged').textContent = res.countMerged;
+    document.getElementById('valDebt').textContent = res.countDebt;
 
-    document.getElementById('valPdfFiles').textContent = rep.pdfFilesCount;
-    document.getElementById('valPdfPages').textContent = rep.totalPdfPages;
-    document.getElementById('valStreets').textContent = rep.totalStreets;
-    document.getElementById('valHouses').textContent = rep.totalHouses;
-    document.getElementById('valXlsRows').textContent = rep.totalXlsRows;
-    document.getElementById('valCurrent').textContent = rep.countCurrent;
-    document.getElementById('valMerged').textContent = rep.countMerged;
-    document.getElementById('valDebt').textContent = rep.countDebt;
-
-    detailsTitle.textContent = `Детализация по файлам (ID ${rep.taskId} — ${rep.archive})`;
-    filesCountLabel.textContent = `${rep.details.length} файлов`;
-    detailsBody.innerHTML = rep.details.map(d => `
+    filesCountLabel.textContent = `${res.details.length} файлов`;
+    detailsBody.innerHTML = res.details.map(d => `
       <tr>
         <td>${d.name}</td>
         <td><span class="type-badge ${d.type === 'PDF' ? 'type-pdf' : 'type-xls'}">${d.type}</span></td>
@@ -599,13 +585,17 @@
       </tr>
     `).join('');
 
-    if (rep.totalPdfPages === rep.totalXlsRows && rep.totalPdfPages > 0) {
+    if (res.totalPdfPages === res.totalXlsRows && res.totalPdfPages > 0) {
       checkBanner.className = 'check-banner ok';
-      checkBanner.textContent = `[ID ${rep.taskId}] ✓ Сверка сошлась: страниц PDF (${rep.totalPdfPages}) = строк в реестре (${rep.totalXlsRows}) | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
+      checkBanner.textContent = `✓ [${res.taskId}] Сверка сошлась: страниц PDF (${res.totalPdfPages}) = строк в реестре (${res.totalXlsRows}) | Улиц: ${res.totalStreets} | Домов: ${res.totalHouses}`;
     } else {
       checkBanner.className = 'check-banner err';
-      checkBanner.textContent = `[ID ${rep.taskId}] ⚠ Расхождение: страниц PDF (${rep.totalPdfPages}) ≠ строк в реестре (${rep.totalXlsRows}) | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
+      checkBanner.textContent = `⚠ [${res.taskId}] Расхождение: страниц PDF (${res.totalPdfPages}) ≠ строк в реестре (${res.totalXlsRows}) | Улиц: ${res.totalStreets} | Домов: ${res.totalHouses}`;
     }
+
+    Array.from(tabsBar.children).forEach((btn, idx) => {
+      btn.classList.toggle('active', idx === activeIndex);
+    });
   }
 
   async function handleFiles(files) {
@@ -616,31 +606,31 @@
 
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 
-    const validFiles = files.filter(f => ['zip', 'rar'].includes(f.name.split('.').pop().toLowerCase()));
-    if (validFiles.length === 0) {
+    const validFiles = files.filter(f => {
+      const ext = f.name.split('.').pop().toLowerCase();
+      return ['zip', 'rar'].includes(ext);
+    });
+
+    if (!validFiles.length) {
       alert('Пожалуйста, выберите архивы формата .ZIP или .RAR');
       return;
     }
-
-    fileNameLabel.textContent = validFiles.length === 1
-      ? validFiles[0].name
-      : `Выбрано архивов: ${validFiles.length}`;
 
     copyBtn.disabled = true;
     downloadCurrentBtn.disabled = true;
     downloadDebtBtn.disabled = true;
     detailsBody.innerHTML = '';
-    tabsBar.style.display = 'none';
-    tabsContainer.innerHTML = '';
-    archiveReports = [];
+    tabsBar.innerHTML = '';
+    tabsBar.classList.remove('visible');
+    archiveResults = [];
+    activeIndex = 0;
 
     try {
       for (let i = 0; i < validFiles.length; i++) {
-        const f = validFiles[i];
         const pct = Math.round(((i) / validFiles.length) * 90) + 5;
-        setProgress(pct, `Обработка (${i + 1} из ${validFiles.length}): ${f.name}...`);
-        const report = await processSingleArchive(f);
-        archiveReports.push(report);
+        setProgress(pct, `Обработка архива ${i + 1} из ${validFiles.length} (${validFiles[i].name})...`);
+        const result = await extractSingleArchive(validFiles[i]);
+        archiveResults.push(result);
       }
     } catch (err) {
       console.error(err);
@@ -649,29 +639,30 @@
       return;
     }
 
-    tabsBar.style.display = 'flex';
-    tabsContainer.innerHTML = archiveReports.map((rep, idx) => `
-      <button type="button" class="tab-btn ${idx === 0 ? 'active' : ''}" data-idx="${idx}">
-        ${rep.taskId}
-      </button>
-    `).join('');
-
-    tabsContainer.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        renderActiveReport(Number(btn.dataset.idx));
+    if (archiveResults.length > 0) {
+      tabsBar.classList.add('visible');
+      archiveResults.forEach((res, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'tab-btn' + (idx === 0 ? ' active' : '');
+        btn.textContent = res.taskId;
+        btn.title = res.archive;
+        btn.addEventListener('click', () => {
+          activeIndex = idx;
+          renderActiveArchive();
+        });
+        tabsBar.appendChild(btn);
       });
-    });
+    }
 
-    renderActiveReport(0);
-
-    setProgress(100, `Готово (обработано архивов: ${archiveReports.length})`);
+    renderActiveArchive();
+    setProgress(100, `Готово (обработано архивов: ${archiveResults.length})`);
     copyBtn.disabled = false;
     downloadCurrentBtn.disabled = false;
     downloadDebtBtn.disabled = false;
   }
 
   copyBtn.addEventListener('click', async () => {
-    if (!archiveReports.length) return;
+    if (!archiveResults.length) return;
     const headers = [
       'ID задания',
       'Количество  ссылок',
@@ -680,9 +671,8 @@
       'Количество ЕПД объединенных',
       'Итого ЕПД',
       ''
-    ].join('\t');
-
-    const rows = archiveReports.map(s => [
+    ];
+    const rows = archiveResults.map(s => [
       s.taskId,
       1,
       s.totalHouses,
@@ -690,92 +680,107 @@
       s.countMerged,
       s.totalXlsRows,
       ''
-    ].join('\t'));
+    ].join('	'));
 
-    await navigator.clipboard.writeText([headers, ...rows].join('\n'));
+    const text = [headers.join('	'), ...rows].join('
+');
+    await navigator.clipboard.writeText(text);
     const orig = copyBtn.textContent;
     copyBtn.textContent = 'Скопировано!';
     setTimeout(() => (copyBtn.textContent = orig), 2000);
   });
 
-  // Выгрузка: Текущие/объединенные (7 столбцов: первые 6 + 7-й пустой)
   downloadCurrentBtn.addEventListener('click', () => {
-    if (!archiveReports.length) return;
+    if (!archiveResults.length) return;
     const wb = XLSX.utils.book_new();
 
-    const summaryData = [
-      [
-        'ID задания',
-        'Количество  ссылок',
-        'Количество домов',
-        'Количество ЕПД текущих',
-        'Количество ЕПД объединенных',
-        'Итого ЕПД',
-        ''
-      ],
-      ...archiveReports.map(s => [
-        s.taskId,
-        1,
-        s.totalHouses,
-        s.countCurrent,
-        s.countMerged,
-        s.totalXlsRows,
-        ''
-      ])
+    const headers = [
+      'ID задания',
+      'Количество  ссылок',
+      'Количество домов',
+      'Количество ЕПД текущих',
+      'Количество ЕПД объединенных',
+      'Итого ЕПД',
+      ''
     ];
-    const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
+
+    const dataRows = archiveResults.map(s => [
+      s.taskId,
+      1,
+      s.totalHouses,
+      s.countCurrent,
+      s.countMerged,
+      s.totalXlsRows,
+      ''
+    ]);
+
+    const wsSummary = XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
     wsSummary['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
+    wsSummary['!cols'] = [
+      { wch: 16 },
+      { wch: 20 },
+      { wch: 18 },
+      { wch: 24 },
+      { wch: 28 },
+      { wch: 14 },
+      { wch: 8 }
+    ];
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Текущие и объединенные');
 
     const detailsData = [
       ['ID задания', 'Архив', 'Файл', 'Тип', 'Страниц / Строк', 'Детализация'],
-      ...archiveReports.flatMap(rep =>
-        rep.details.map(d => [rep.taskId, rep.archive, d.name, d.type, d.count, d.info])
-      )
+      ...archiveResults.flatMap(s => s.details.map(d => [s.taskId, s.archive, d.name, d.type, d.count, d.info]))
     ];
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
     wsDetails['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
     XLSX.utils.book_append_sheet(wb, wsDetails, 'Детализация');
 
-    const fileLabel = archiveReports.length === 1 ? archiveReports[0].taskId : `пакет_${archiveReports.length}_арх`;
-    XLSX.writeFile(wb, `Текущие_объединенные_${fileLabel}.xlsx`);
+    const fileName = archiveResults.length === 1
+      ? `Текущие_объединенные_${archiveResults[0].taskId}.xlsx`
+      : `Текущие_объединенные_${archiveResults.length}_архивов.xlsx`;
+    XLSX.writeFile(wb, fileName);
   });
 
-  // Выгрузка: Долговые (4 столбца)
   downloadDebtBtn.addEventListener('click', () => {
-    if (!archiveReports.length) return;
+    if (!archiveResults.length) return;
     const wb = XLSX.utils.book_new();
 
-    const summaryData = [
-      [
-        'ID задания',
-        'Количество  ссылок',
-        'Количество домов',
-        'ЕПД с задолженностью больше года'
-      ],
-      ...archiveReports.map(s => [
-        s.taskId,
-        1,
-        s.totalHouses,
-        s.countDebt
-      ])
+    const headers = [
+      'ID задания',
+      'Количество  ссылок',
+      'Количество домов',
+      'ЕПД с задолженностью больше года'
     ];
-    const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
+
+    const dataRows = archiveResults.map(s => [
+      s.taskId,
+      1,
+      s.totalHouses,
+      s.countDebt
+    ]);
+
+    const wsSummary = XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
     wsSummary['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
+    wsSummary['!cols'] = [
+      { wch: 16 },
+      { wch: 20 },
+      { wch: 18 },
+      { wch: 34 }
+    ];
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Долговые');
 
     const detailsData = [
       ['ID задания', 'Архив', 'Файл', 'Тип', 'Страниц / Строк', 'Детализация'],
-      ...archiveReports.flatMap(rep =>
-        rep.details.map(d => [rep.taskId, rep.archive, d.name, d.type, d.count, d.info])
-      )
+      ...archiveResults.flatMap(s => s.details.map(d => [s.taskId, s.archive, d.name, d.type, d.count, d.info]))
     ];
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
     wsDetails['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
     XLSX.utils.book_append_sheet(wb, wsDetails, 'Детализация');
 
-    const fileLabel = archiveReports.length === 1 ? archiveReports[0].taskId : `пакет_${archiveReports.length}_арх`;
-    XLSX.writeFile(wb, `Долговые_${fileLabel}.xlsx`);
+    const fileName = archiveResults.length === 1
+      ? `Долговые_${archiveResults[0].taskId}.xlsx`
+      : `Долговые_${archiveResults.length}_архивов.xlsx`;
+    XLSX.writeFile(wb, fileName);
   });
 </script>
 </body>
