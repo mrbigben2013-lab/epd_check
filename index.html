@@ -97,22 +97,86 @@ async function loadScriptSeq(name,urls){
     try{
       await new Promise((res,rej)=>{
         const s=document.createElement('script');s.src=url;s.async=true;
-        const t=setTimeout(()=>{s.remove();rej()},8000);
+        const t=setTimeout(()=>{s.remove();rej()},5000);
         s.onload=()=>{clearTimeout(t);res()};s.onerror=()=>{clearTimeout(t);s.remove();rej()};
         document.head.appendChild(s);
       });return;
     }catch{}
   }
-  throw new Error(`Не удалось загрузить модуль ${name}. Проверьте интернет или отключите блокировщик рекламы.`);
+  throw new Error(`Не удалось загрузить модуль ${name}.`);
+}
+function createFallbackXlsx(){
+  const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const colIdx=ref=>{let n=0;for(const c of(ref||'').replace(/[^A-Z]/gi,'').toUpperCase())n=n*26+c.charCodeAt(0)-64;return n>0?n-1:-1};
+  return{
+    _fallback:true,
+    read(buf){return{SheetNames:['Лист 1'],Sheets:{'Лист 1':{_buf:buf}}}},
+    utils:{
+      async _parseAsync(sh){
+        const z=await JSZip.loadAsync(sh._buf);
+        const ssFile=z.file('xl/sharedStrings.xml'),sst=[];
+        if(ssFile){
+          const doc=new DOMParser().parseFromString(await ssFile.async('text'),'text/xml');
+          doc.querySelectorAll('si').forEach(si=>{
+            sst.push(Array.from(si.querySelectorAll('t')).map(t=>t.textContent).join(''));
+          });
+        }
+        let shPath=Object.keys(z.files).filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/i.test(k)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))[0];
+        if(!shPath)throw new Error('Лист Excel не найден (используйте формат .xlsx)');
+        const doc=new DOMParser().parseFromString(await z.file(shPath).async('text'),'text/xml');
+        const rows=[];
+        doc.querySelectorAll('sheetData > row').forEach(r=>{
+          const arr=[];
+          r.querySelectorAll('c').forEach(c=>{
+            const idx=colIdx(c.getAttribute('r')),t=c.getAttribute('t');
+            let val='';
+            if(t==='s'){const v=c.querySelector('v');if(v)val=sst[+v.textContent]??''}
+            else if(t==='inlineStr'){val=Array.from(c.querySelectorAll('t')).map(x=>x.textContent).join('')}
+            else{const v=c.querySelector('v');if(v)val=v.textContent}
+            if(idx>=0)arr[idx]=val;
+          });
+          rows.push(arr);
+        });
+        return rows;
+      },
+      sheet_to_json(sh){return sh._rows||[]},
+      json_to_sheet(arr){return{_rows:arr}},
+      book_new(){return{sheets:[]}},
+      book_append_sheet(wb,ws,name){wb.sheets.push({ws,name})}
+    },
+    async writeFile(wb,filename){
+      const rows=wb.sheets[0]?.ws?._rows||[];
+      const keys=rows.length?Object.keys(rows[0]):[];
+      const lines=[keys,...rows.map(r=>keys.map(k=>r[k]))];
+      const xmlRows=lines.map((r,ri)=>`<row r="${ri+1}">`+r.map((v,ci)=>{
+        const ref=String.fromCharCode(65+ci)+(ri+1);
+        return typeof v==='number'?`<c r="${ref}"><v>${v}</v></c>`:`<c r="${ref}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`;
+      }).join('')+'</row>').join('');
+      const z=new JSZip();
+      z.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://openxmlformats.org"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+      z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://openxmlformats.org"><Relationship Id="rId1" Type="http://openxmlformats.org" Target="xl/workbook.xml"/></Relationships>');
+      z.file('xl/workbook.xml','<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://openxmlformats.org" xmlns:r="http://openxmlformats.org"><sheets><sheet name="Итоги" sheetId="1" r:id="rId1"/></sheets></workbook>');
+      z.file('xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://openxmlformats.org"><Relationship Id="rId1" Type="http://openxmlformats.org/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+      z.file('xl/worksheets/sheet1.xml',`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://openxmlformats.org"><sheetData>${xmlRows}</sheetData></worksheet>`);
+      const blob=await z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click();
+    }
+  };
 }
 
 function ensureLibs(){
   if(!libsPromise){
-    libsPromise=Promise.all([
-      typeof JSZip!=='undefined'?1:loadScriptSeq('JSZip',['https://cloudflare.com']),
-      typeof PDFLib!=='undefined'?1:loadScriptSeq('PDF-Lib',['https://cloudflare.com']),
-      typeof XLSX!=='undefined'?1:loadScriptSeq('SheetJS',['https://sheetjs.com'])
-    ]).catch(e=>{libsPromise=null;throw e});
+    libsPromise=(async()=>{
+      await Promise.all([
+        typeof JSZip!=='undefined'?1:loadScriptSeq('JSZip',['https://cloudflare.com']),
+        typeof PDFLib!=='undefined'?1:loadScriptSeq('PDF-Lib',['https://cloudflare.com'])
+      ]);
+      if(typeof XLSX==='undefined'){
+        try{
+          await loadScriptSeq('SheetJS',['https://cloudflare.com']);
+        }catch{window.XLSX=createFallbackXlsx()}
+      }
+    })().catch(e=>{libsPromise=null;throw e});
   }
   return libsPromise;
 }
@@ -239,7 +303,7 @@ async function run(file){
       if(l.endsWith('.xlsx')||l.endsWith('.xls')){
         try{
           xlsOk=true;const wb=XLSX.read(f.buf,{type:'array'}),shName=wb.SheetNames[0];
-          const data=XLSX.utils.sheet_to_json(wb.Sheets[shName],{header:1,defval:''});
+          const data=XLSX._fallback?await XLSX.utils._parseAsync(wb.Sheets[shName]):XLSX.utils.sheet_to_json(wb.Sheets[shName],{header:1,defval:''});
           let fRows=0,fCur=0,fComb=0,fOver=0;
           for(const r of data){
             if(!r||!r.some(c=>c!==''&&c!=null))continue;
