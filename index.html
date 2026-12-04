@@ -3,1205 +3,381 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Сверка архива: PDF и Реестр Excel</title>
+  <title>Проверка и сверка архивов</title>
   <style>
-    :root {
-      --bg-gradient: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
-      --card-bg: #ffffff;
-      --text-main: #0f172a;
-      --text-muted: #64748b;
-      --border-color: #e2e8f0;
-      --primary: #4f46e5;
-      --primary-soft: #eef2ff;
-    }
-
-    * {
-      box-sizing: border-box;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    }
-
-    body {
-      background: var(--bg-gradient);
-      color: var(--text-main);
-      margin: 0;
-      min-height: 100vh;
-      padding: 36px 20px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .container {
-      background: var(--card-bg);
-      max-width: 920px;
-      width: 100%;
-      padding: 36px;
-      border-radius: 20px;
-      box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
-    }
-
-    .header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 24px;
-    }
-
-    .header-title-group {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-
-    .logo-badge {
-      width: 48px;
-      height: 48px;
-      border-radius: 14px;
-      background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
-      color: white;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      box-shadow: 0 8px 16px -4px rgba(79, 70, 229, 0.35);
-    }
-
-    h1 {
-      margin: 0;
-      font-size: 22px;
-      font-weight: 700;
-      color: var(--text-main);
-    }
-
-    .subtitle {
-      margin: 4px 0 0 0;
-      color: var(--text-muted);
-      font-size: 14px;
-    }
-
-    .security-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
-      background: #f0fdf4;
-      color: #15803d;
-      border: 1px solid #bbf7d0;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 500;
-      white-space: nowrap;
-    }
-
-    .drop-zone {
-      border: 2px dashed #cbd5e1;
-      border-radius: 16px;
-      padding: 38px 24px;
-      text-align: center;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      background-color: #f8fafc;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .drop-zone:hover, .drop-zone.dragover {
-      border-color: var(--primary);
-      background-color: var(--primary-soft);
-    }
-
-    .drop-zone input {
-      display: none;
-    }
-
-    .upload-icon-wrap {
-      width: 52px;
-      height: 52px;
-      border-radius: 50%;
-      background: #ffffff;
-      color: var(--primary);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 14px;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
-    }
-
-    .drop-zone-text {
-      font-size: 16px;
-      font-weight: 600;
-      color: var(--text-main);
-    }
-
-    .drop-zone-text span {
-      color: var(--primary);
-      text-decoration: underline;
-    }
-
-    .format-badges {
-      display: flex;
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    .badge {
-      font-size: 12px;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 6px;
-      background: #ffffff;
-      color: var(--text-muted);
-      border: 1px solid var(--border-color);
-    }
-
-    .progress-box {
-      display: none;
-      margin-top: 24px;
-      padding: 20px;
-      border-radius: 14px;
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
-    }
-
-    .progress-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 8px;
-      font-size: 14px;
-      font-weight: 600;
-    }
-
-    .progress-percent {
-      color: var(--primary);
-    }
-
-    .progress-track {
-      width: 100%;
-      height: 10px;
-      background: #e2e8f0;
-      border-radius: 999px;
-      overflow: hidden;
-      margin-bottom: 10px;
-    }
-
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, #4f46e5, #0ea5e9);
-      transition: width 0.15s ease-out;
-    }
-
-    .progress-detail {
-      font-size: 12px;
-      color: var(--text-muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .error {
-      display: none;
-      margin-top: 24px;
-      padding: 16px;
-      background: #fef2f2;
-      border: 1px solid #fecaca;
-      color: #b91c1c;
-      border-radius: 12px;
-      font-size: 14px;
-      line-height: 1.5;
-    }
-
-    .results {
-      display: none;
-      margin-top: 28px;
-      animation: fadeIn 0.3s ease-out;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .archive-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
-      padding: 12px 16px;
-      background: #f8fafc;
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
-      margin-bottom: 18px;
-    }
-
-    .archive-name {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text-main);
-      word-break: break-all;
-    }
-
-    .action-buttons {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .btn-action {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 14px;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-main);
-      cursor: pointer;
-    }
-
-    .btn-action:hover {
-      background: #f1f5f9;
-    }
-
-    .btn-action.primary {
-      background: #4f46e5;
-      border-color: #4f46e5;
-      color: #ffffff;
-    }
-
-    .btn-action.primary:hover {
-      background: #4338ca;
-    }
-
-    .btn-action.copied {
-      background: #f0fdf4;
-      border-color: #86efac;
-      color: #15803d;
-    }
-
-    .reconcile-box {
-      border-radius: 16px;
-      padding: 20px;
-      margin-bottom: 22px;
-      border: 1.5px solid #cbd5e1;
-      background: #f8fafc;
-      transition: all 0.2s ease;
-    }
-
-    .reconcile-box.match {
-      background: #f0fdf4;
-      border-color: #86efac;
-    }
-
-    .reconcile-box.mismatch {
-      background: #fef2f2;
-      border-color: #fca5a5;
-    }
-
-    .reconcile-box.warning {
-      background: #fffbeb;
-      border-color: #fcd34d;
-    }
-
-    .reconcile-status {
-      font-size: 17px;
-      font-weight: 700;
-      margin-bottom: 10px;
-    }
-
-    .reconcile-box.match .reconcile-status { color: #15803d; }
-    .reconcile-box.mismatch .reconcile-status { color: #b91c1c; }
-    .reconcile-box.warning .reconcile-status { color: #b45309; }
-
-    .reconcile-details {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 20px;
-      font-size: 14px;
-      color: var(--text-main);
-    }
-
-    .reconcile-stat span {
-      color: var(--text-muted);
-    }
-
-    .cards {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 14px;
-      margin-bottom: 24px;
-    }
-
-    @media (max-width: 760px) {
-      .cards {
-        grid-template-columns: repeat(2, 1fr);
-      }
-      .header {
-        flex-direction: column;
-      }
-    }
-
-    .card {
-      background: #ffffff;
-      border: 1px solid var(--border-color);
-      border-radius: 16px;
-      padding: 18px 16px;
-      position: relative;
-      overflow: hidden;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
-    }
-
-    .card::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 4px;
-    }
-
-    .card.indigo::before { background: #6366f1; }
-    .card.blue::before { background: #0ea5e9; }
-    .card.slate::before { background: #64748b; }
-    .card.amber::before { background: #f59e0b; }
-    .card.emerald::before { background: #10b981; }
-    .card.rose::before { background: #e11d48; }
-
-    .card-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 10px;
-    }
-
-    .card-label {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-muted);
-    }
-
-    .card-icon {
-      min-width: 28px;
-      height: 28px;
-      padding: 0 6px;
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 12px;
-    }
-
-    .card.indigo .card-icon { background: #eef2ff; color: #4f46e5; }
-    .card.blue .card-icon { background: #e0f2fe; color: #0284c7; }
-    .card.slate .card-icon { background: #f1f5f9; color: #475569; }
-    .card.amber .card-icon { background: #fef3c7; color: #d97706; }
-    .card.emerald .card-icon { background: #d1fae5; color: #059669; }
-    .card.rose .card-icon { background: #ffe4e6; color: #e11d48; }
-
-    .card-value {
-      font-size: 28px;
-      font-weight: 700;
-      color: var(--text-main);
-      line-height: 1.1;
-    }
-
-    .card-sub {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-top: 6px;
-    }
-
-    .details-box {
-      background: #f8fafc;
-      border: 1px solid var(--border-color);
-      border-radius: 16px;
-      overflow: hidden;
-    }
-
-    .details-header {
-      padding: 14px 20px;
-      background: #f1f5f9;
-      border-bottom: 1px solid var(--border-color);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .details-header h3 {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text-main);
-    }
-
-    .details-count {
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--text-muted);
-    }
-
-    .file-list {
-      list-style: none;
-      margin: 0;
-      padding: 8px 12px;
-      max-height: 360px;
-      overflow-y: auto;
-    }
-
-    .file-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 10px 12px;
-      border-radius: 10px;
-    }
-
-    .file-item:hover {
-      background: #ffffff;
-    }
-
-    .file-item + .file-item {
-      border-top: 1px solid #e2e8f0;
-    }
-
-    .file-info {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .file-tag {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 3px 7px;
-      border-radius: 6px;
-      text-transform: uppercase;
-      flex-shrink: 0;
-    }
-
-    .file-tag.pdf { background: #fee2e2; color: #dc2626; }
-    .file-tag.xlsx { background: #dcfce7; color: #16a34a; }
-    .file-tag.warn { background: #fef3c7; color: #d97706; }
-
-    .file-name {
-      font-size: 13px;
-      color: var(--text-main);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .file-metric {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-main);
-      background: #ffffff;
-      padding: 4px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border-color);
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
+    :root { --bg: #f1f5f9; --card: #fff; --text: #0f172a; --muted: #64748b; --border: #e2e8f0; --primary: #4f46e5; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 30px 16px; display: flex; justify-content: center; }
+    .container { background: var(--card); max-width: 920px; width: 100%; padding: 32px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.06); }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+    .header-left { display: flex; align-items: center; gap: 14px; }
+    .logo { width: 46px; height: 46px; border-radius: 12px; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; }
+    h1 { margin: 0; font-size: 20px; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    .pill { padding: 6px 12px; background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; border-radius: 99px; font-size: 12px; font-weight: 500; }
+    .drop-zone { border: 2px dashed #cbd5e1; border-radius: 16px; padding: 36px 20px; text-align: center; cursor: pointer; background: #f8fafc; display: block; transition: 0.2s; }
+    .drop-zone:hover, .drop-zone.dragover { border-color: var(--primary); background: #eef2ff; }
+    .drop-zone input { display: none; }
+    .drop-title { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+    .drop-title span { color: var(--primary); text-decoration: underline; }
+    .badge { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 6px; background: #fff; color: var(--muted); border: 1px solid var(--border); margin: 0 3px; }
+    .progress-box { display: none; margin-top: 20px; padding: 16px; border-radius: 12px; background: #f8fafc; border: 1px solid #cbd5e1; }
+    .progress-top { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+    .progress-track { height: 8px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin-bottom: 6px; }
+    .progress-fill { height: 100%; width: 0%; background: var(--primary); transition: width 0.15s; }
+    .progress-detail { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .error { display: none; margin-top: 20px; padding: 14px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 12px; font-size: 14px; }
+    .results { display: none; margin-top: 24px; }
+    .archive-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 16px; background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 16px; }
+    .archive-name { font-weight: 600; font-size: 14px; }
+    .actions { display: flex; gap: 8px; }
+    .btn { padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid #cbd5e1; background: #fff; color: var(--text); }
+    .btn:hover { background: #f1f5f9; }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn.primary:hover { background: #4338ca; }
+    .reconcile { border-radius: 14px; padding: 16px 20px; margin-bottom: 20px; border: 1.5px solid #cbd5e1; background: #f8fafc; }
+    .reconcile.match { background: #f0fdf4; border-color: #86efac; color: #15803d; }
+    .reconcile.mismatch { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+    .reconcile.warning { background: #fffbeb; border-color: #fcd34d; color: #b45309; }
+    .reconcile-status { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+    .reconcile-details { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--text); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .card { border: 1px solid var(--border); border-radius: 14px; padding: 16px; border-top: 4px solid var(--primary); }
+    .card.c-blue { border-top-color: #0ea5e9; } .card.c-violet { border-top-color: #8b5cf6; } .card.c-slate { border-top-color: #475569; }
+    .card.c-amber { border-top-color: #f59e0b; } .card.c-emerald { border-top-color: #10b981; } .card.c-rose { border-top-color: #f43f5e; }
+    .card-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-weight: 500; margin-bottom: 8px; }
+    .card-val { font-size: 26px; font-weight: 700; }
+    .card-sub { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+    .details { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .details-head { padding: 12px 16px; background: #f1f5f9; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; }
+    .file-list { list-style: none; margin: 0; padding: 6px 10px; max-height: 320px; overflow-y: auto; }
+    .file-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+    .file-item:last-child { border-bottom: none; }
+    .file-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .tag { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; text-transform: uppercase; }
+    .tag.pdf { background: #fee2e2; color: #dc2626; } .tag.xlsx { background: #dcfce7; color: #16a34a; } .tag.warn { background: #fef3c7; color: #d97706; }
+    .fname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fmetric { font-weight: 600; background: #f8fafc; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); white-space: nowrap; }
   </style>
 </head>
 <body>
-
 <div class="container">
   <div class="header">
-    <div class="header-title-group">
-      <div class="logo-badge" title="Платежный документ">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
-          <path d="M8 7h8"></path>
-          <path d="M8 11h8"></path>
-          <path d="M8 15h5"></path>
-        </svg>
-      </div>
+    <div class="header-left">
+      <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></div>
       <div>
         <h1>Проверка и сверка архивов</h1>
-        <p class="subtitle">Подсчет ЕПД по страницам PDF и реестру Excel (7-й столбец G, лист 1)</p>
+        <p class="subtitle">Подсчет ЕПД и домов по PDF и реестру Excel (10-й столбец J, лист 1)</p>
       </div>
     </div>
-    <div class="security-pill">Локально в браузере</div>
+    <div class="pill">Локально в браузере</div>
   </div>
-
-  <div class="drop-zone" id="dropZone">
+  <label class="drop-zone" id="dropZone">
     <input type="file" id="fileInput" accept=".zip,.rar">
-    <div class="upload-icon-wrap">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-        <polyline points="17 8 12 3 7 8"></polyline>
-        <line x1="12" y1="3" x2="12" y2="15"></line>
-      </svg>
-    </div>
-    <div class="drop-zone-text">Перетащите архив сюда или <span>выберите файл</span></div>
-    <div class="format-badges">
-      <span class="badge">.ZIP</span>
-      <span class="badge">.RAR</span>
-    </div>
-  </div>
-
+    <div class="drop-title">Перетащите архив сюда или <span>выберите файл</span></div>
+    <div><span class="badge">.ZIP</span><span class="badge">.RAR</span></div>
+  </label>
   <div class="progress-box" id="progressBox">
-    <div class="progress-top">
-      <span id="progressStage">Подготовка к распаковке...</span>
-      <span class="progress-percent" id="progressPercent">0%</span>
-    </div>
-    <div class="progress-track">
-      <div class="progress-fill" id="progressFill"></div>
-    </div>
+    <div class="progress-top"><span id="progressStage">Подготовка...</span><span id="progressPercent">0%</span></div>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
     <div class="progress-detail" id="progressDetail">Инициализация...</div>
   </div>
-
   <div class="error" id="errorBox"></div>
-
   <div class="results" id="results">
     <div class="archive-bar">
       <div class="archive-name" id="archiveFileName">archive.zip</div>
-      <div class="action-buttons">
-        <button class="btn-action" id="copyBtn" type="button">
-          <span id="copyBtnText">Скопировать итоги</span>
-        </button>
-        <button class="btn-action primary" id="exportXlsxBtn" type="button">
-          <span>Скачать итоги (.xlsx)</span>
-        </button>
+      <div class="actions">
+        <button class="btn" id="copyBtn" type="button">Скопировать итоги</button>
+        <button class="btn primary" id="exportBtn" type="button">Скачать итоги (.xlsx)</button>
       </div>
     </div>
-
-    <div class="reconcile-box" id="reconcileBox">
-      <div class="reconcile-status" id="reconcileStatus">Проверка сверки...</div>
+    <div class="reconcile" id="reconcileBox">
+      <div class="reconcile-status" id="reconcileStatus"></div>
       <div class="reconcile-details" id="reconcileDetails"></div>
     </div>
-
     <div class="cards">
-      <div class="card indigo">
-        <div class="card-header">
-          <span class="card-label">PDF-файлов</span>
-          <div class="card-icon">PDF</div>
-        </div>
-        <div class="card-value" id="pdfFilesCount">0</div>
-        <div class="card-sub">документов в архиве</div>
-      </div>
-
-      <div class="card blue">
-        <div class="card-header">
-          <span class="card-label">ЕПД по страницам PDF</span>
-          <div class="card-icon">Σ</div>
-        </div>
-        <div class="card-value" id="totalPages">0</div>
-        <div class="card-sub">факт страниц PDF</div>
-      </div>
-
-      <div class="card slate">
-        <div class="card-header">
-          <span class="card-label">ЕПД по Реестру</span>
-          <div class="card-icon">XLS</div>
-        </div>
-        <div class="card-value" id="totalExcelRows">0</div>
-        <div class="card-sub">строк в таблице (с 1-й)</div>
-      </div>
-
-      <div class="card amber">
-        <div class="card-header">
-          <span class="card-label">Текущие</span>
-          <div class="card-icon">0 / 2</div>
-        </div>
-        <div class="card-value" id="countCurrent">0</div>
-        <div class="card-sub">строк со знач. «0» или «2»</div>
-      </div>
-
-      <div class="card emerald">
-        <div class="card-header">
-          <span class="card-label">Объединенные</span>
-          <div class="card-icon">1</div>
-        </div>
-        <div class="card-value" id="countCombined">0</div>
-        <div class="card-sub">строк со знач. «1»</div>
-      </div>
-
-      <div class="card rose">
-        <div class="card-header">
-          <span class="card-label">Задолженность &gt; года</span>
-          <div class="card-icon">2</div>
-        </div>
-        <div class="card-value" id="countDebtOverYear">0</div>
-        <div class="card-sub">строк со знач. «2» (ст. G)</div>
-      </div>
+      <div class="card"><div class="card-top"><span>PDF-файлов</span><span>PDF</span></div><div class="card-val" id="pdfFilesCount">0</div><div class="card-sub">документов в архиве</div></div>
+      <div class="card c-blue"><div class="card-top"><span>ЕПД по страницам PDF</span><span>Σ</span></div><div class="card-val" id="totalPages">0</div><div class="card-sub">факт страниц PDF</div></div>
+      <div class="card c-violet"><div class="card-top"><span>Дома</span><span>⌂</span></div><div class="card-val" id="totalHomes">0</div><div class="card-sub">разделов в PDF</div></div>
+      <div class="card c-slate"><div class="card-top"><span>ЕПД по Реестру</span><span>XLS</span></div><div class="card-val" id="totalExcelRows">0</div><div class="card-sub">строк в таблице (с 1-й)</div></div>
+      <div class="card c-amber"><div class="card-top"><span>Текущие</span><span>0 / 2</span></div><div class="card-val" id="countCurrent">0</div><div class="card-sub">строк со знач. «0» или «2»</div></div>
+      <div class="card c-emerald"><div class="card-top"><span>Объединенные</span><span>1</span></div><div class="card-val" id="countCombined">0</div><div class="card-sub">строк со знач. «1»</div></div>
+      <div class="card c-rose"><div class="card-top"><span>Задолженность > года</span><span>2</span></div><div class="card-val" id="countOverdue">0</div><div class="card-sub">строк со знач. «2» (ст. J)</div></div>
     </div>
-
-    <div class="details-box">
-      <div class="details-header">
-        <h3>Детализация по файлам</h3>
-        <span class="details-count" id="itemsTotalBadge">0 файлов</span>
-      </div>
+    <div class="details">
+      <div class="details-head"><span>Детализация по файлам</span><span id="itemsTotalBadge">0 файлов</span></div>
       <ul class="file-list" id="detailsList"></ul>
     </div>
   </div>
 </div>
-
 <script>
-  const dropZone = document.getElementById('dropZone');
-  const fileInput = document.getElementById('fileInput');
-  const progressBox = document.getElementById('progressBox');
-  const progressStage = document.getElementById('progressStage');
-  const progressPercent = document.getElementById('progressPercent');
-  const progressFill = document.getElementById('progressFill');
-  const progressDetail = document.getElementById('progressDetail');
-  const results = document.getElementById('results');
-  const errorBox = document.getElementById('errorBox');
-  const detailsList = document.getElementById('detailsList');
-  const copyBtn = document.getElementById('copyBtn');
-  const copyBtnText = document.getElementById('copyBtnText');
-  const exportXlsxBtn = document.getElementById('exportXlsxBtn');
-  const reconcileBox = document.getElementById('reconcileBox');
-  const reconcileStatus = document.getElementById('reconcileStatus');
-  const reconcileDetails = document.getElementById('reconcileDetails');
+  const $ = id => document.getElementById(id);
+  const dropZone = $('dropZone'), fileInput = $('fileInput'), progressBox = $('progressBox');
+  const progressStage = $('progressStage'), progressPercent = $('progressPercent');
+  const progressFill = $('progressFill'), progressDetail = $('progressDetail');
+  const results = $('results'), errorBox = $('errorBox'), detailsList = $('detailsList');
+  let wasmCache = null, unrarCache = null, lastStats = null, libsPromise = null;
 
-  let wasmBinaryCache = null;
-  let unrarModuleCache = null;
-  let lastStats = null;
-  let libsReadyPromise = null;
+  const yieldUI = () => new Promise(r => setTimeout(r, 10));
 
-  const yieldToUI = () => new Promise(resolve => setTimeout(resolve, 10));
-
-  function loadScriptRace(urls) {
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      let failedCount = 0;
-
-      urls.forEach((url) => {
-        const script = document.createElement('script');
-        script.src = url;
-        script.async = true;
-
-        script.onload = () => {
-          if (!settled) {
-            settled = true;
-            resolve();
-          }
-        };
-
-        script.onerror = () => {
-          failedCount++;
-          if (failedCount === urls.length && !settled) {
-            settled = true;
-            reject(new Error('Не удалось загрузить библиотеку ни с одного сервера.'));
-          }
-        };
-
-        document.head.appendChild(script);
-      });
-    });
+  function loadScript(urls) {
+    return Promise.any(urls.map(url => new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = url; s.async = true;
+      s.onload = () => res(); s.onerror = () => rej();
+      document.head.appendChild(s);
+    })));
   }
 
-  function ensureBaseLibraries() {
-    if (!libsReadyPromise) {
-      libsReadyPromise = Promise.all([
-        typeof JSZip !== 'undefined' ? Promise.resolve() : loadScriptRace([
-          'https://fastly.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
-          'https://gcore.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
-          'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
+  function ensureLibs() {
+    if (!libsPromise) {
+      libsPromise = Promise.all([
+        typeof JSZip !== 'undefined' ? 1 : loadScript([
+          'https://jsdelivr.net',
+          'https://jsdelivr.net',
+          'https://staticfile.net'
         ]),
-        typeof PDFLib !== 'undefined' ? Promise.resolve() : loadScriptRace([
-          'https://fastly.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',
-          'https://gcore.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',
-          'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js'
+        typeof PDFLib !== 'undefined' ? 1 : loadScript([
+          'https://jsdelivr.net',
+          'https://jsdelivr.net',
+          'https://staticfile.net'
         ]),
-        typeof XLSX !== 'undefined' ? Promise.resolve() : loadScriptRace([
-          'https://fastly.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
-          'https://gcore.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
-          'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+        typeof XLSX !== 'undefined' ? 1 : loadScript([
+          'https://jsdelivr.net',
+          'https://jsdelivr.net',
+          'https://staticfile.net'
         ])
-      ]);
+      ]).catch(e => { libsPromise = null; throw new Error('Не удалось загрузить библиотеки. Проверьте интернет.'); });
     }
-    return libsReadyPromise;
+    return libsPromise;
   }
 
-  setTimeout(() => {
-    ensureBaseLibraries().catch(() => {
-      libsReadyPromise = null;
-    });
-  }, 50);
+  setTimeout(() => ensureLibs().catch(() => {}), 100);
 
-  function updateProgress(percent, stageText, detailText) {
-    const clamped = Math.max(0, Math.min(100, Math.round(percent)));
-    progressPercent.textContent = `${clamped}%`;
-    progressFill.style.width = `${clamped}%`;
-    if (stageText) progressStage.textContent = stageText;
-    if (detailText) progressDetail.textContent = detailText;
+  function setProgress(pct, stage, detail) {
+    const p = Math.max(0, Math.min(100, Math.round(pct)));
+    progressPercent.textContent = p + '%';
+    progressFill.style.width = p + '%';
+    if (stage) progressStage.textContent = stage;
+    if (detail) progressDetail.textContent = detail;
   }
 
-  function decodeZipFileName(bytes) {
+  function decodeZipName(bytes) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { try { return new TextDecoder('ibm866').decode(bytes); } catch { return new TextDecoder('windows-1251').decode(bytes); } }
+  }
+
+  function countPdfHomes(pdfDoc) {
     try {
-      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    } catch (e) {
-      try {
-        return new TextDecoder('ibm866').decode(bytes);
-      } catch (e2) {
-        return new TextDecoder('windows-1251').decode(bytes);
+      const ref = pdfDoc.catalog.get(PDFLib.PDFName.of('Outlines'));
+      if (!ref) return 0;
+      const dict = pdfDoc.context.lookup(ref);
+      if (!dict || typeof dict.get !== 'function') return 0;
+      let cur = dict.get(PDFLib.PDFName.of('First')), count = 0;
+      const seen = new Set();
+      while (cur && !seen.has(cur.toString())) {
+        seen.add(cur.toString());
+        const item = pdfDoc.context.lookup(cur);
+        if (!item || typeof item.get !== 'function') break;
+        count++;
+        cur = item.get(PDFLib.PDFName.of('Next'));
       }
-    }
+      return count;
+    } catch { return 0; }
   }
 
-  async function getUnrarEngine() {
-    if (!unrarModuleCache) {
-      updateProgress(4, 'Подключение модуля RAR...', 'Загрузка распаковщика...');
-      const moduleUrls = [
-        'https://esm.sh/node-unrar-js@2.0.2',
-        'https://fastly.jsdelivr.net/npm/node-unrar-js@2.0.2/+esm',
-        'https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/+esm'
-      ];
-      for (const url of moduleUrls) {
+  async function getUnrar() {
+    if (!unrarCache) {
+      setProgress(4, 'Подключение модуля RAR...', 'Загрузка распаковщика...');
+      for (const u of ['https://jsdelivr.net', 'https://jsdelivr.net', 'https://esm.sh']) {
         try {
-          const mod = await import(url);
-          if (mod && (mod.createExtractorFromData || (mod.default && mod.default.createExtractorFromData))) {
-            unrarModuleCache = mod.createExtractorFromData ? mod : mod.default;
-            break;
+          const m = await import(u);
+          if (m && (m.createExtractorFromData || m.default?.createExtractorFromData)) {
+            unrarCache = m.createExtractorFromData ? m : m.default; break;
           }
-        } catch (e) {
-          console.warn('Зеркало RAR недоступно:', url, e);
-        }
+        } catch {}
       }
-      if (!unrarModuleCache) {
-        throw new Error('Не удалось загрузить модуль распаковки RAR. Попробуйте перепаковать архив в .zip.');
+      if (!unrarCache) throw new Error('Не удалось загрузить модуль RAR.');
+    }
+    if (!wasmCache) {
+      setProgress(7, 'Загрузка ядра RAR...', 'WebAssembly...');
+      for (const u of ['https://jsdelivr.net', 'https://jsdelivr.net']) {
+        try { const r = await fetch(u); if (r.ok) { wasmCache = await r.arrayBuffer(); break; } } catch {}
       }
+      if (!wasmCache) throw new Error('Не удалось загрузить unrar.wasm.');
     }
-
-    if (!wasmBinaryCache) {
-      updateProgress(7, 'Загрузка ядра RAR...', 'Инициализация WebAssembly...');
-      const wasmUrls = [
-        'https://fastly.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/js/unrar.wasm',
-        'https://gcore.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/js/unrar.wasm',
-        'https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/js/unrar.wasm'
-      ];
-      for (const url of wasmUrls) {
-        try {
-          const response = await fetch(url);
-          if (response.ok) {
-            wasmBinaryCache = await response.arrayBuffer();
-            break;
-          }
-        } catch (e) {}
-      }
-      if (!wasmBinaryCache) {
-        throw new Error('Не удалось загрузить ядро unrar.wasm.');
-      }
-    }
-
-    return { unrarModule: unrarModuleCache, wasmBinary: wasmBinaryCache };
+    return { unrarMod: unrarCache, wasm: wasmCache };
   }
-
-  function normalizeCellCode(val) {
-    if (val === undefined || val === null) return '';
-    let cleaned = String(val)
-      .replace(/[ ​-‍﻿]/g, '')
-      .trim()
-      .replace(',', '.');
-    if (cleaned === '') return '';
-    const num = Number(cleaned);
-    if (!Number.isNaN(num)) {
-      if (num === 0) return '0';
-      if (num === 1) return '1';
-      if (num === 2) return '2';
-    }
-    return cleaned;
-  }
-
-  function updateReconciliation() {
-    if (!lastStats) return;
-    const {
-      fileName,
-      pdfFilesCount,
-      totalPdfPages,
-      totalExcelRows,
-      countCurrent,
-      countCombined,
-      countDebtOverYear,
-      excelFound
-    } = lastStats;
-
-    if (!excelFound) {
-      reconcileBox.className = 'reconcile-box warning';
-      reconcileStatus.textContent = '⚠️ Сверка невозможна: в архиве нет Excel-файла';
-      reconcileDetails.innerHTML = `<div class="reconcile-stat"><span>ЕПД по страницам PDF:</span> <b>${totalPdfPages.toLocaleString('ru-RU')}</b></div>`;
-      return;
-    }
-
-    const diff = totalPdfPages - totalExcelRows;
-    let statusLabel = '';
-
-    if (diff === 0) {
-      reconcileBox.className = 'reconcile-box match';
-      statusLabel = '✅ Сходится идеально';
-      reconcileStatus.textContent = statusLabel;
-    } else {
-      reconcileBox.className = 'reconcile-box mismatch';
-      const sign = diff > 0 ? '+' : '';
-      statusLabel = `❌ Расхождение: ${sign}${diff.toLocaleString('ru-RU')}`;
-      reconcileStatus.textContent = statusLabel;
-    }
-
-    reconcileDetails.innerHTML = `
-      <div class="reconcile-stat"><span>ЕПД по страницам PDF:</span> <b>${totalPdfPages.toLocaleString('ru-RU')}</b></div>
-      <div class="reconcile-stat"><span>ЕПД по Реестру:</span> <b>${totalExcelRows.toLocaleString('ru-RU')}</b></div>
-      <div class="reconcile-stat"><span>Текущие (0 и 2):</span> <b>${countCurrent.toLocaleString('ru-RU')}</b></div>
-      <div class="reconcile-stat"><span>Объединенные (1):</span> <b>${countCombined.toLocaleString('ru-RU')}</b></div>
-      <div class="reconcile-stat"><span>Задолженность &gt; года (2):</span> <b>${countDebtOverYear.toLocaleString('ru-RU')}</b></div>
-    `;
-
-    lastStats.summaryText = [
-      `Архив: ${fileName}`,
-      `Статус сверки: ${statusLabel}`,
-      `PDF-файлов: ${pdfFilesCount}`,
-      `ЕПД по страницам PDF: ${totalPdfPages}`,
-      `ЕПД по Реестру: ${totalExcelRows}`,
-      `Текущие: ${countCurrent}`,
-      `Объединенные: ${countCombined}`,
-      `Задолженность > года: ${countDebtOverYear}`
-    ].join('\n');
-  }
-
-  dropZone.addEventListener('click', (e) => {
-    if (e.target !== fileInput) {
-      fileInput.value = '';
-      fileInput.click();
-    }
-  });
-
-  dropZone.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    dropZone.classList.add('dragover');
-  });
-
-  dropZone.addEventListener('dragleave', () => {
-    dropZone.classList.remove('dragover');
-  });
-
-  dropZone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dropZone.classList.remove('dragover');
-    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      processArchive(e.dataTransfer.files[0]);
-    }
-  });
-
-  fileInput.addEventListener('change', (e) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const selectedFile = e.target.files[0];
-      processArchive(selectedFile);
-    }
-  });
-
-  copyBtn.addEventListener('click', async () => {
-    if (!lastStats || !lastStats.summaryText) return;
-    try {
-      await navigator.clipboard.writeText(lastStats.summaryText);
-      copyBtn.classList.add('copied');
-      copyBtnText.textContent = 'Скопировано!';
-      setTimeout(() => {
-        copyBtn.classList.remove('copied');
-        copyBtnText.textContent = 'Скопировать итоги';
-      }, 2000);
-    } catch (e) {
-      alert('Не удалось скопировать текст.');
-    }
-  });
-
-  exportXlsxBtn.addEventListener('click', () => {
-    if (!lastStats || typeof XLSX === 'undefined') return;
-    const {
-      fileName,
-      totalExcelRows,
-      countCurrent,
-      countCombined
-    } = lastStats;
-
-    const exportData = [
-      {
-        'Архив': fileName,
-        'Количество ЕПД (строк в таблице)': totalExcelRows,
-        'Из них текущих': countCurrent,
-        'Из них объединенных': countCombined
-      }
-    ];
-
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    worksheet['!cols'] = [
-      { wch: 36 },
-      { wch: 32 },
-      { wch: 20 },
-      { wch: 24 }
-    ];
-
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Итоги сверки');
-
-    const baseName = fileName.replace(/\.(zip|rar)$/i, '');
-    XLSX.writeFile(workbook, `Итоги_${baseName}.xlsx`);
-  });
-
-  function showError(msg) {
-    errorBox.innerHTML = msg;
-    errorBox.style.display = 'block';
-    progressBox.style.display = 'none';
-  }
-
-  function isSystemOrHiddenFile(filePath) {
-    const fileName = filePath.split(/[/\\]/).pop();
-    return filePath.includes('__MACOSX') || fileName.startsWith('._') || fileName.startsWith('~$');
-  }
-
-  function addFileRow(type, name, metricText) {
+  function addRow(type, name, metric) {
     const li = document.createElement('li');
     li.className = 'file-item';
-
-    const info = document.createElement('div');
-    info.className = 'file-info';
-
-    const tag = document.createElement('span');
-    tag.className = `file-tag ${type}`;
-    tag.textContent = type === 'warn' ? '!' : type.toUpperCase();
-
-    const fileNameSpan = document.createElement('span');
-    fileNameSpan.className = 'file-name';
-    fileNameSpan.textContent = name;
-    fileNameSpan.title = name;
-
-    info.appendChild(tag);
-    info.appendChild(fileNameSpan);
-
-    const metric = document.createElement('span');
-    metric.className = 'file-metric';
-    metric.textContent = metricText;
-
-    li.appendChild(info);
-    li.appendChild(metric);
+    li.innerHTML = `<div class="file-left"><span class="tag ${type}">${type === 'warn' ? '!' : type}</span><span class="fname" title="${name.replace(/"/g, '&quot;')}">${name}</span></div><span class="fmetric">${metric}</span>`;
     detailsList.appendChild(li);
   }
 
-  async function processArchive(file) {
-    errorBox.style.display = 'none';
-    results.style.display = 'none';
-    detailsList.innerHTML = '';
+  function normCode(v) {
+    if (v == null) return '';
+    const s = String(v).replace(/[\s\u00A0\u200B-\u200D\uFEFF]/g, '');
+    return /^[012]([.,]0+)?$/.test(s) ? s.charAt(0) : s;
+  }
 
-    const fileName = file.name.toLowerCase();
-    const isZip = fileName.endsWith('.zip');
-    const isRar = fileName.endsWith('.rar');
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragover'); if (e.dataTransfer.files.length) run(e.dataTransfer.files[0]); });
+  fileInput.addEventListener('change', e => { if (e.target.files.length) run(e.target.files[0]); });
 
-    if (!isZip && !isRar) {
-      showError('Неподдерживаемый формат. Выберите архив <b>.zip</b> или <b>.rar</b>.');
-      return;
-    }
+  $('copyBtn').addEventListener('click', async () => {
+    if (!lastStats) return;
+    await navigator.clipboard.writeText(lastStats.summary);
+    $('copyBtn').textContent = 'Скопировано!';
+    setTimeout(() => $('copyBtn').textContent = 'Скопировать итоги', 2000);
+  });
+
+  $('exportBtn').addEventListener('click', () => {
+    if (!lastStats || typeof XLSX === 'undefined') return;
+    const s = lastStats;
+    const ws = XLSX.utils.json_to_sheet([{
+      'Архив': s.fileName,
+      'Количество ЕПД (строк в таблице)': s.rows,
+      'Из них текущих': s.cur,
+      'Из них объединенных': s.comb,
+      'Задолженность > года': s.over,
+      'Дома (разделы PDF)': s.homes
+    }]);
+    ws['!cols'] = [{ wch: 32 }, { wch: 32 }, { wch: 18 }, { wch: 22 }, { wch: 22 }, { wch: 20 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Итоги');
+    XLSX.writeFile(wb, `Итоги_${s.fileName.replace(/\.(zip|rar)$/i, '')}.xlsx`);
+  });
+
+  async function run(file) {
+    errorBox.style.display = 'none'; results.style.display = 'none'; detailsList.innerHTML = '';
+    const fn = file.name.toLowerCase();
+    const isZip = fn.endsWith('.zip'), isRar = fn.endsWith('.rar');
+    if (!isZip && !isRar) { errorBox.textContent = 'Выберите архив .zip или .rar'; errorBox.style.display = 'block'; return; }
 
     progressBox.style.display = 'block';
-    updateProgress(1, 'Подготовка модулей...', 'Проверка готовности компонентов');
-    await yieldToUI();
+    setProgress(2, 'Подготовка модулей...', file.name);
+    await yieldUI();
 
     try {
-      await ensureBaseLibraries();
-    } catch (libErr) {
-      libsReadyPromise = null;
-      showError('<b>Ошибка загрузки компонентов:</b> ' + libErr.message);
-      return;
-    }
+      await ensureLibs();
+      const files = [];
+      const skip = p => p.includes('__MACOSX') || /^[._]|^~\$/.test(p.split(/[/\\]/).pop());
 
-    updateProgress(5, 'Чтение файла архива...', file.name);
-    await yieldToUI();
-
-    const extractedFiles = [];
-
-    try {
       if (isZip) {
-        updateProgress(10, 'Распаковка ZIP-архива...', 'Чтение оглавления...');
-        await yieldToUI();
-
-        const zip = await JSZip.loadAsync(file, { decodeFileName: decodeZipFileName });
-        const entries = Object.values(zip.files).filter(e => !e.dir && !isSystemOrHiddenFile(e.name));
-        const totalEntries = entries.length || 1;
-
-        for (let idx = 0; idx < entries.length; idx++) {
-          const entry = entries[idx];
-          const lower = entry.name.toLowerCase();
-          const percent = 10 + (idx / totalEntries) * 40;
-          updateProgress(percent, `Распаковка ZIP (${idx + 1} из ${entries.length})...`, entry.name);
-
-          if (lower.endsWith('.pdf') || lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
-            const buffer = await entry.async('arraybuffer');
-            extractedFiles.push({ name: entry.name, buffer });
-          }
-          if (idx % 5 === 0) await yieldToUI();
+        setProgress(12, 'Распаковка ZIP...', 'Чтение оглавления...'); await yieldUI();
+        const zip = await JSZip.loadAsync(file, { decodeFileName: decodeZipName });
+        const list = Object.values(zip.files).filter(e => !e.dir && !skip(e.name));
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i], l = e.name.toLowerCase();
+          setProgress(12 + (i / (list.length || 1)) * 38, `Распаковка ZIP (${i + 1}/${list.length})`, e.name);
+          if (l.endsWith('.pdf') || l.endsWith('.xlsx') || l.endsWith('.xls')) files.push({ name: e.name, buf: await e.async('arraybuffer') });
+          if (i % 5 === 0) await yieldUI();
         }
-      } else if (isRar) {
-        const { unrarModule, wasmBinary } = await getUnrarEngine();
-        updateProgress(15, 'Чтение RAR-архива...', 'Загрузка данных в память...');
-        await yieldToUI();
-
-        const archiveData = await file.arrayBuffer();
-        const extractor = await unrarModule.createExtractorFromData({
-          wasmBinary,
-          data: archiveData
-        });
-
-        updateProgress(25, 'Распаковка RAR-архива...', 'Извлечение файлов...');
-        await yieldToUI();
-
-        const extracted = extractor.extract();
-        const rarFiles = Array.from(extracted.files);
-        const totalRar = rarFiles.length || 1;
-
-        for (let idx = 0; idx < rarFiles.length; idx++) {
-          const item = rarFiles[idx];
-          const fName = item.fileHeader.name;
-          if (item.fileHeader.flags.directory || isSystemOrHiddenFile(fName)) continue;
-
-          const percent = 25 + (idx / totalRar) * 25;
-          updateProgress(percent, `Распаковка RAR (${idx + 1} из ${rarFiles.length})...`, fName);
-
-          const lower = fName.toLowerCase();
-          if (lower.endsWith('.pdf') || lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
-            extractedFiles.push({ name: fName, buffer: item.extraction });
-          }
-          if (idx % 5 === 0) await yieldToUI();
+      } else {
+        const { unrarMod, wasm } = await getUnrar();
+        setProgress(18, 'Распаковка RAR...', 'Чтение архива...'); await yieldUI();
+        const ext = await unrarMod.createExtractorFromData({ wasmBinary: wasm, data: await file.arrayBuffer() });
+        const list = Array.from(ext.extract().files);
+        for (let i = 0; i < list.length; i++) {
+          const it = list[i], name = it.fileHeader.name;
+          if (it.fileHeader.flags.directory || skip(name)) continue;
+          setProgress(20 + (i / (list.length || 1)) * 30, `Распаковка RAR (${i + 1}/${list.length})`, name);
+          const l = name.toLowerCase();
+          if (l.endsWith('.pdf') || l.endsWith('.xlsx') || l.endsWith('.xls')) files.push({ name, buf: it.extraction });
+          if (i % 5 === 0) await yieldUI();
         }
       }
 
-      if (extractedFiles.length === 0) {
-        throw new Error('Внутри архива не найдено ни одного файла PDF или Excel (.xlsx / .xls).');
-      }
+      if (!files.length) throw new Error('В архиве нет файлов PDF или Excel.');
+      files.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 
-      extractedFiles.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+      let pdfs = 0, pages = 0, homes = 0, rows = 0, cur = 0, comb = 0, over = 0, xlsOk = false;
 
-      let pdfFilesCount = 0;
-      let totalPdfPages = 0;
-      let totalExcelRows = 0;
-      let countCurrent = 0;
-      let countCombined = 0;
-      let countDebtOverYear = 0;
-      let excelFound = false;
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i], l = f.name.toLowerCase();
+        setProgress(50 + ((i + 1) / files.length) * 48, `Подсчет (${i + 1}/${files.length})`, f.name);
+        await yieldUI();
 
-      const totalTargetFiles = extractedFiles.length;
-
-      for (let idx = 0; idx < totalTargetFiles; idx++) {
-        const item = extractedFiles[idx];
-        const lowerName = item.name.toLowerCase();
-        const percent = 50 + ((idx + 1) / totalTargetFiles) * 48;
-
-        updateProgress(percent, `Подсчет данных (${idx + 1} из ${totalTargetFiles})...`, item.name);
-        await yieldToUI();
-
-        if (lowerName.endsWith('.pdf')) {
+        if (l.endsWith('.pdf')) {
           try {
-            const pdfDoc = await PDFLib.PDFDocument.load(item.buffer, { ignoreEncryption: true });
-            const pages = pdfDoc.getPageCount();
-            pdfFilesCount++;
-            totalPdfPages += pages;
-            addFileRow('pdf', item.name, `${pages} стр.`);
-          } catch (pdfErr) {
-            console.warn('Ошибка чтения PDF:', item.name, pdfErr);
-            addFileRow('warn', `${item.name} (ошибка чтения PDF)`, 'Ошибка');
-          }
+            const doc = await PDFLib.PDFDocument.load(f.buf, { ignoreEncryption: true });
+            const p = doc.getPageCount(), h = countPdfHomes(doc);
+            pdfs++; pages += p; homes += h;
+            addRow('pdf', f.name, `${p} стр. | Дома: ${h}`);
+          } catch { addRow('warn', f.name + ' (ошибка чтения PDF)', 'Ошибка'); }
         }
 
-        if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
+        if (l.endsWith('.xlsx') || l.endsWith('.xls')) {
           try {
-            excelFound = true;
-            const workbook = XLSX.read(item.buffer, { type: 'array' });
-            const firstSheetName = workbook.SheetNames[0];
-            const worksheet = workbook.Sheets[firstSheetName];
-            const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
-
-            let fileRowsCount = 0;
-            let fileCurrent = 0;
-            let fileCombined = 0;
-            let fileDebtOverYear = 0;
-            const targetColIndex = 6; // 7-й столбец (G)
-
-            for (let i = 0; i < rows.length; i++) {
-              const row = rows[i];
-              if (!Array.isArray(row)) continue;
-
-              const hasAnyValue = row.some(cell => cell !== undefined && cell !== null && String(cell).trim() !== '');
-              if (!hasAnyValue) continue;
-
-              fileRowsCount++;
-
-              const codeVal = normalizeCellCode(row[targetColIndex]);
-              if (codeVal === '0') {
-                fileCurrent += 1;
-              } else if (codeVal === '1') {
-                fileCombined += 1;
-              } else if (codeVal === '2') {
-                fileCurrent += 1;
-                fileDebtOverYear += 1;
-              }
+            xlsOk = true;
+            const wb = XLSX.read(f.buf, { type: 'array' });
+            const shName = wb.SheetNames[0];
+            const data = XLSX.utils.sheet_to_json(wb.Sheets[shName], { header: 1, defval: '' });
+            let fRows = 0, fCur = 0, fComb = 0, fOver = 0;
+            for (const r of data) {
+              if (!r || !r.some(c => c !== '' && c != null)) continue;
+              fRows++;
+              const code = normCode(r[9]); // 10-й столбец (J)
+              if (code === '0') fCur++;
+              else if (code === '1') fComb++;
+              else if (code === '2') { fCur++; fOver++; }
             }
-
-            totalExcelRows += fileRowsCount;
-            countCurrent += fileCurrent;
-            countCombined += fileCombined;
-            countDebtOverYear += fileDebtOverYear;
-
-            addFileRow(
-              'xlsx',
-              `${item.name} (${firstSheetName})`,
-              `Кол-во ЕПД: ${fileRowsCount}  |  Текущие: ${fileCurrent}  |  Объединенные: ${fileCombined}  |  Задолж. > года: ${fileDebtOverYear}`
-            );
-          } catch (xlsErr) {
-            console.warn('Ошибка чтения Excel:', item.name, xlsErr);
-            addFileRow('warn', `${item.name} (ошибка чтения таблицы)`, 'Ошибка');
-          }
+            rows += fRows; cur += fCur; comb += fComb; over += fOver;
+            addRow('xlsx', `${f.name} (${shName})`, `Кол-во ЕПД: ${fRows} | Текущие: ${fCur} | Объединенные: ${fComb} | Задолж. > года: ${fOver}`);
+          } catch { addRow('warn', f.name + ' (ошибка Excel)', 'Ошибка'); }
         }
       }
 
-      if (!excelFound) {
-        addFileRow('warn', 'Файл Excel (.xlsx / .xls) в архиве не найден', 'Не найден');
+      if (!xlsOk) addRow('warn', 'Файл Excel (.xlsx / .xls) не найден', 'Нет');
+
+      $('archiveFileName').textContent = file.name;
+      $('pdfFilesCount').textContent = pdfs.toLocaleString('ru-RU');
+      $('totalPages').textContent = pages.toLocaleString('ru-RU');
+      $('totalHomes').textContent = homes.toLocaleString('ru-RU');
+      $('totalExcelRows').textContent = rows.toLocaleString('ru-RU');
+      $('countCurrent').textContent = cur.toLocaleString('ru-RU');
+      $('countCombined').textContent = comb.toLocaleString('ru-RU');
+      $('countOverdue').textContent = over.toLocaleString('ru-RU');
+      $('itemsTotalBadge').textContent = `Обработано файлов: ${files.length}`;
+
+      const rb = $('reconcileBox'), rs = $('reconcileStatus'), rd = $('reconcileDetails');
+      let stText = '';
+      if (!xlsOk) {
+        rb.className = 'reconcile warning';
+        stText = '⚠️ Сверка невозможна: нет Excel-файла';
+      } else if (pages === rows) {
+        rb.className = 'reconcile match';
+        stText = '✅ Сходится идеально';
+      } else {
+        rb.className = 'reconcile mismatch';
+        const d = pages - rows;
+        stText = `❌ Расхождение: ${d > 0 ? '+' : ''}${d.toLocaleString('ru-RU')}`;
       }
-
-      updateProgress(100, 'Готово!', 'Формирование отчета...');
-      await yieldToUI();
-
-      document.getElementById('archiveFileName').textContent = file.name;
-      document.getElementById('pdfFilesCount').textContent = pdfFilesCount.toLocaleString('ru-RU');
-      document.getElementById('totalPages').textContent = totalPdfPages.toLocaleString('ru-RU');
-      document.getElementById('totalExcelRows').textContent = totalExcelRows.toLocaleString('ru-RU');
-      document.getElementById('countCurrent').textContent = countCurrent.toLocaleString('ru-RU');
-      document.getElementById('countCombined').textContent = countCombined.toLocaleString('ru-RU');
-      document.getElementById('countDebtOverYear').textContent = countDebtOverYear.toLocaleString('ru-RU');
-      document.getElementById('itemsTotalBadge').textContent = `Обработано файлов: ${extractedFiles.length}`;
+      rs.textContent = stText;
+      rd.innerHTML = `<span>ЕПД по страницам PDF: <b>${pages}</b></span><span>ЕПД по Реестру: <b>${rows}</b></span><span>Дома: <b>${homes}</b></span><span>Текущие: <b>${cur}</b></span><span>Объединенные: <b>${comb}</b></span><span>Задолженность > года: <b>${over}</b></span>`;
 
       lastStats = {
-        fileName: file.name,
-        pdfFilesCount,
-        totalPdfPages,
-        totalExcelRows,
-        countCurrent,
-        countCombined,
-        countDebtOverYear,
-        excelFound,
-        summaryText: ''
+        fileName: file.name, rows, cur, comb, over, homes,
+        summary: [
+          `Архив: ${file.name}`, `Статус: ${stText}`, `PDF-файлов: ${pdfs}`,
+          `ЕПД по страницам PDF: ${pages}`, `Дома (разделы PDF): ${homes}`,
+          `ЕПД по Реестру: ${rows}`, `Текущие (ст. 10, знач. 0 и 2): ${cur}`,
+          `Объединенные (ст. 10, знач. 1): ${comb}`, `Задолженность > года (ст. 10, знач. 2): ${over}`
+        ].join('\n')
       };
-
-      updateReconciliation();
 
       progressBox.style.display = 'none';
       results.style.display = 'block';
-
     } catch (err) {
-      console.error(err);
-      showError('<b>Ошибка при обработке архива:</b> ' + (err.message || err));
+      errorBox.textContent = 'Ошибка: ' + (err.message || err);
+      errorBox.style.display = 'block';
+      progressBox.style.display = 'none';
     } finally {
       fileInput.value = '';
     }
   }
 </script>
-
 </body>
 </html>
