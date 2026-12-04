@@ -399,26 +399,11 @@
   }
 
   // Безопасное извлечение последнего шестизначного числа между "_" и "_"
-  function extractTaskId(filename) {
-    const cleanName = filename.replace(/\.[^/.]+$/, '');
-    const parts = cleanName.split('_');
-
-    // Ищем строго между "_" и "_" с конца (индексы от parts.length - 2 до 1)
-    for (let i = parts.length - 2; i >= 1; i--) {
-      if (parts[i].length === 6 && !isNaN(parts[i]) && /^\d{6}$/.test(parts[i])) {
-        return parts[i];
-      }
+    function extractTaskId(filename) {
+      const cleanName = filename.replace(/\.[^/.]+$/, '');
+      const matches = [...cleanName.matchAll(/_(\d{6})(?=_)/g)];
+      return matches.length > 0 ? matches[matches.length - 1][1] : cleanName;
     }
-
-    // Запасной вариант: любое последнее 6-значное число между "_"
-    for (let i = parts.length - 1; i >= 0; i--) {
-      if (parts[i].length === 6 && /^\d{6}$/.test(parts[i])) {
-        return parts[i];
-      }
-    }
-
-    return cleanName;
-  }
 
   // Подсчет улиц (корневые разделы) и домов (подразделы 1-го уровня)
   async function countPdfSections(pdfDoc) {
