@@ -194,6 +194,8 @@
       color: #475569;
     }
     .card-value { font-size: 28px; font-weight: 700; line-height: 1.2; }
+    .card-value.text { font-size: 17px; line-height: 1.35; }
+    .card-value.muted { color: var(--muted); font-weight: 600; }
     .details-box {
       background: var(--card);
       border: 1px solid var(--border);
@@ -268,6 +270,22 @@
   <div class="check-banner" id="checkBanner">Проверка сверки...</div>
 
   <div class="grid">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Период (1-е 6-значное число)</span>
+        <span class="card-pill">ММГГГГ</span>
+      </div>
+      <div class="card-value text" id="valPeriod">—</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Округ / Район (первые 3 цифры)</span>
+        <span class="card-pill">КОД</span>
+      </div>
+      <div class="card-value text" id="valArea">—</div>
+    </div>
+
     <div class="card">
       <div class="card-header">
         <span class="card-title">PDF-файлов</span>
@@ -411,16 +429,203 @@
     statusText.textContent = `${text} ${percent}%`;
   }
 
-  // Извлечение последнего шестизначного значения (ровно 6 цифр) в имени архива
-  function extractTaskId(filename) {
-    const baseName = filename.replace(/\.(zip|rar)$/i, '');
-    // Ищем все отдельно стоящие 6-значные числа (не являющиеся частью более длинного числа)
-    const matches = [...baseName.matchAll(/(?<!\d)(\d{6})(?!\d)/g)];
-    if (matches.length > 0) {
-      return matches[matches.length - 1][1];
+  // Справочник: первые 3 цифры наименования архива -> [Округ, Район]
+  const AREA_DIRECTORY = {
+    '100': ['ЦАО', 'Арбат'],
+    '101': ['ЦАО', 'Басманный'],
+    '102': ['ЦАО', 'Замоскворечье'],
+    '103': ['ЦАО', 'Красносельский'],
+    '104': ['ЦАО', 'Мещанский'],
+    '105': ['ЦАО', 'Пресненский'],
+    '106': ['ЦАО', 'Таганский'],
+    '107': ['ЦАО', 'Тверской'],
+    '108': ['ЦАО', 'Хамовники'],
+    '109': ['ЦАО', 'Якиманка'],
+    '131': ['САО', 'Аэропорт'],
+    '132': ['САО', 'Беговой'],
+    '133': ['САО', 'Бескудниковский'],
+    '134': ['САО', 'Войковский'],
+    '135': ['САО', 'Восточное Дегунино'],
+    '136': ['САО', 'Головинский'],
+    '137': ['САО', 'Дмитровский'],
+    '138': ['САО', 'Западное Дегунино'],
+    '139': ['САО', 'Коптево'],
+    '140': ['САО', 'Левобережный'],
+    '141': ['САО', 'Савеловский'],
+    '142': ['САО', 'Сокол'],
+    '143': ['САО', 'Тимирязевский'],
+    '144': ['САО', 'Ховрино'],
+    '145': ['САО', 'Хорошевский'],
+    '146': ['САО', 'Молжаниновский'],
+    '161': ['СВАО', 'Бабушкинский'],
+    '162': ['СВАО', 'Южное Медведково'],
+    '163': ['СВАО', 'Марьина роща'],
+    '164': ['СВАО', 'Свиблово'],
+    '165': ['СВАО', 'Алтуфьевский'],
+    '166': ['СВАО', 'Ростокино'],
+    '167': ['СВАО', 'Лосиноостровский'],
+    '168': ['СВАО', 'Бибирево'],
+    '169': ['СВАО', 'Бутырский'],
+    '170': ['СВАО', 'Марфино'],
+    '171': ['СВАО', 'Останкинский'],
+    '172': ['СВАО', 'Северный'],
+    '173': ['СВАО', 'Лианозово'],
+    '174': ['СВАО', 'Ярославский'],
+    '175': ['СВАО', 'Северное Медведково'],
+    '176': ['СВАО', 'Алексеевский'],
+    '177': ['СВАО', 'Отрадное'],
+    '191': ['ВАО', 'Богородское'],
+    '192': ['ВАО', 'Вешняки'],
+    '193': ['ВАО', 'Восточное Измайлово'],
+    '194': ['ВАО', 'Гольяново'],
+    '195': ['ВАО', 'Ивановское'],
+    '196': ['ВАО', 'Измайлово'],
+    '197': ['ВАО', 'Косино-Ухтомский'],
+    '198': ['ВАО', 'Метрогородок'],
+    '199': ['ВАО', 'Новогиреево'],
+    '200': ['ВАО', 'Новокосино'],
+    '201': ['ВАО', 'Перово'],
+    '202': ['ВАО', 'Преображенское'],
+    '203': ['ВАО', 'Восточный'],
+    '204': ['ВАО', 'Северное Измайлово'],
+    '205': ['ВАО', 'Соколиная гора'],
+    '206': ['ВАО', 'Сокольники'],
+    '221': ['ЮВАО', 'Выхино'],
+    '222': ['ЮВАО', 'Капотня'],
+    '223': ['ЮВАО', 'Кузьминки'],
+    '224': ['ЮВАО', 'Лефортово'],
+    '225': ['ЮВАО', 'Люблино'],
+    '226': ['ЮВАО', 'Марьино'],
+    '227': ['ЮВАО', 'Нижегородский'],
+    '228': ['ЮВАО', 'Печатники'],
+    '229': ['ЮВАО', 'Некрасовка'],
+    '230': ['ЮВАО', 'Рязанский'],
+    '231': ['ЮВАО', 'Текстильщики'],
+    '232': ['ЮВАО', 'Южнопортовый'],
+    '233': ['ЮВАО', 'Жулебино'],
+    '251': ['ЮАО', 'Бирюлево Восточное'],
+    '252': ['ЮАО', 'Бирюлево Западное'],
+    '253': ['ЮАО', 'Братеево'],
+    '254': ['ЮАО', 'Даниловский'],
+    '255': ['ЮАО', 'Донской'],
+    '256': ['ЮАО', 'Зябликово'],
+    '257': ['ЮАО', 'Москворечье-Сабурово'],
+    '258': ['ЮАО', 'Нагатино-Садовники'],
+    '259': ['ЮАО', 'Нагатинский Затон'],
+    '260': ['ЮАО', 'Нагорный'],
+    '261': ['ЮАО', 'Орехово-Борисово Северное'],
+    '262': ['ЮАО', 'Орехово-Борисово Южное'],
+    '263': ['ЮАО', 'Царицыно'],
+    '264': ['ЮАО', 'Чертаново Северное'],
+    '265': ['ЮАО', 'Чертаново Центральное'],
+    '266': ['ЮАО', 'Чертаново Южное'],
+    '281': ['ЮЗАО', 'Академический'],
+    '282': ['ЮЗАО', 'Гагаринский'],
+    '283': ['ЮЗАО', 'Зюзино'],
+    '284': ['ЮЗАО', 'Коньково'],
+    '285': ['ЮЗАО', 'Котловка'],
+    '286': ['ЮЗАО', 'Ломоносовский'],
+    '287': ['ЮЗАО', 'Обручевский'],
+    '288': ['ЮЗАО', 'Северное Бутово'],
+    '289': ['ЮЗАО', 'Теплый Стан'],
+    '290': ['ЮЗАО', 'Черемушки'],
+    '291': ['ЮЗАО/НАО', 'Южное Бутово (или часть Щербинки)'],
+    '292': ['ЮЗАО', 'Ясенево'],
+    '311': ['ЗАО', 'Дорогомилово'],
+    '312': ['ЗАО', 'Крылатское'],
+    '313': ['ЗАО', 'Кунцево'],
+    '314': ['ЗАО', 'Можайский'],
+    '315': ['ЗАО', 'Ново-Переделкино'],
+    '316': ['ЗАО', 'Очаково-Матвеевское'],
+    '317': ['НАО', 'бывш. р-н Внуково'],
+    '318': ['ЗАО', 'Проспект Вернадского'],
+    '319': ['ЗАО', 'Раменки'],
+    '320': ['ЗАО', 'Солнцево'],
+    '321': ['ЗАО', 'Тропарево-Никулино'],
+    '322': ['ЗАО', 'Филевский парк'],
+    '323': ['ЗАО', 'Фили-Давыдково'],
+    '341': ['СЗАО', 'Куркино'],
+    '342': ['СЗАО', 'Митино'],
+    '343': ['СЗАО', 'Покровское-Стрешнево'],
+    '344': ['СЗАО', 'Северное Тушино'],
+    '345': ['СЗАО', 'Строгино'],
+    '346': ['СЗАО', 'Хорошево-Мневники'],
+    '347': ['СЗАО', 'Щукино'],
+    '348': ['СЗАО', 'Южное Тушино'],
+    '361': ['ЗелАО', 'Зеленоград'],
+    '411': ['НАО', 'пос. Внуковское'],
+    '412': ['НАО', 'пос. Воскресенское'],
+    '413': ['ТАО', 'пос. Десеновское'],
+    '414': ['НАО', 'пос. Марушкинское'],
+    '415': ['НАО', 'пос. Кокошкино'],
+    '416': ['НАО', 'пос. Московский'],
+    '417': ['НАО', 'пос. Мосрентген'],
+    '418': ['НАО', 'пос. Рязановское'],
+    '419': ['НАО', 'пос. Сосенское'],
+    '420': ['НАО', 'пос. Филимонковское'],
+    '421': ['НАО', 'Щербинка'],
+    '431': ['ТАО', 'пос. Вороновское'],
+    '432': ['ТАО', 'пос. Киевский'],
+    '433': ['ТАО', 'пос. Кленовское'],
+    '434': ['ТАО', 'пос. Краснопохорское'],
+    '435': ['ТАО', 'пос. Михайлово-Ярцевский'],
+    '436': ['ТАО', 'пос. Новофедоровское'],
+    '437': ['НАО/ТАО', 'пос. Первомайское'],
+    '438': ['ТАО', 'пос. Роговское'],
+    '439': ['ТАО', 'Троицк'],
+    '440': ['ТАО', 'пос. Щаповское']
+  };
+
+  const MONTH_NAMES = [
+    'январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
+    'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'
+  ];
+
+  function archiveBaseName(filename) {
+    return filename.replace(/\.(zip|rar)$/i, '');
+  }
+
+  // Все отдельно стоящие последовательности ровно N цифр (не часть более длинного числа)
+  function digitGroups(baseName, length) {
+    const re = new RegExp(`(?<!\\d)\\d{${length}}(?!\\d)`, 'g');
+    return [...baseName.matchAll(re)].map(m => m[0]);
+  }
+
+  // Первое шестизначное число = период в формате ММГГГГ (112026 -> ноябрь 2026)
+  function extractPeriod(filename) {
+    const baseName = archiveBaseName(filename);
+    for (const group of digitGroups(baseName, 6)) {
+      const month = Number(group.slice(0, 2));
+      const year = Number(group.slice(2));
+      if (month >= 1 && month <= 12 && year >= 1900 && year <= 2199) {
+        return { code: group, label: `${MONTH_NAMES[month - 1]} ${year}` };
+      }
     }
+    return { code: '', label: '' };
+  }
+
+  // ID задания = второе шестизначное число в имени архива
+  // (берётся первое 6-значное число, не совпадающее с периодом)
+  function extractTaskId(filename, periodCode) {
+    const baseName = archiveBaseName(filename);
+    const groups = digitGroups(baseName, 6);
+    const rest = groups.filter(g => g !== periodCode);
+    if (rest.length > 0) return rest[0];
+    if (groups.length > 0) return groups[0];
     const digits = baseName.replace(/\D/g, '');
     return digits.slice(-6) || baseName;
+  }
+
+  // Округ и район по первым 3 цифрам наименования архива
+  function extractArea(filename) {
+    const baseName = archiveBaseName(filename);
+    const groups = [...baseName.matchAll(/\d+/g)].map(m => m[0]);
+    const code =
+      groups.find(g => AREA_DIRECTORY[g]) ||
+      groups.find(g => g.length > 3 && AREA_DIRECTORY[g.slice(0, 3)]);
+    if (!code) return { code: '', okrug: '', rayon: '' };
+    const [okrug, rayon] = AREA_DIRECTORY[code.slice(0, 3)];
+    return { code: code.slice(0, 3), okrug, rayon };
   }
 
   async function countPdfStructure(pdfDoc) {
@@ -550,8 +755,16 @@
       }
     }
 
+    const period = extractPeriod(file.name);
+    const area = extractArea(file.name);
+
     return {
-      taskId: extractTaskId(file.name),
+      taskId: extractTaskId(file.name, period.code),
+      period: period.label,
+      periodCode: period.code,
+      areaCode: area.code,
+      okrug: area.okrug,
+      rayon: area.rayon,
       archive: file.name,
       pdfFilesCount,
       totalPdfPages,
@@ -583,6 +796,12 @@
     document.getElementById('valMerged').textContent = rep.countMerged;
     document.getElementById('valDebt').textContent = rep.countDebt;
 
+    // Период и округ/район
+    document.getElementById('valPeriod').textContent = rep.period || '—';
+    document.getElementById('valArea').textContent = rep.okrug
+      ? `${rep.okrug} — ${rep.rayon}`
+      : '—';
+
     detailsTitle.textContent = `Детализация по файлам (ID ${rep.taskId} — ${rep.archive})`;
     filesCountLabel.textContent = `${rep.details.length} файлов`;
     detailsBody.innerHTML = rep.details.map(d => `
@@ -594,12 +813,13 @@
       </tr>
     `).join('');
 
+    const areaInfo = rep.okrug ? `[${rep.okrug} / ${rep.rayon}] ` : '';
     if (rep.totalPdfPages === rep.totalXlsRows && rep.totalPdfPages > 0) {
       checkBanner.className = 'check-banner ok';
-      checkBanner.textContent = `[ID ${rep.taskId}] ✓ Сверка сошлась: страниц PDF (${rep.totalPdfPages}) = строк в реестре (${rep.totalXlsRows}) | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
+      checkBanner.textContent = `${areaInfo}[ID ${rep.taskId}] ✓ Сверка сошлась: страниц PDF (${rep.totalPdfPages}) = строк в реестре (${rep.totalXlsRows}) | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
     } else {
       checkBanner.className = 'check-banner err';
-      checkBanner.textContent = `[ID ${rep.taskId}] ⚠ Расхождение: страниц PDF (${rep.totalPdfPages}) ≠ строк в реестре (${rep.totalXlsRows}) | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
+      checkBanner.textContent = `${areaInfo}[ID ${rep.taskId}] ⚠ Расхождение: страниц PDF (${rep.totalPdfPages}) ≠ строк в реестре (${rep.totalXlsRows}) | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
     }
   }
 
@@ -668,6 +888,8 @@
   copyBtn.addEventListener('click', async () => {
     if (!archiveReports.length) return;
     const headers = [
+      'Округ',
+      'Район',
       'ID задания',
       'Количество  ссылок',
       'Количество домов',
@@ -678,6 +900,8 @@
     ].join('\t');
 
     const rows = archiveReports.map(s => [
+      s.okrug,
+      s.rayon,
       s.taskId,
       1,
       s.totalHouses,
@@ -693,13 +917,15 @@
     setTimeout(() => (copyBtn.textContent = orig), 2000);
   });
 
-  // Выгрузка: Текущие/объединенные (7 столбцов: первые 6 + 7-й пустой)
+  // Выгрузка: Текущие/объединенные (Округ, Район первыми, затем прежние столбцы)
   downloadCurrentBtn.addEventListener('click', () => {
     if (!archiveReports.length) return;
     const wb = XLSX.utils.book_new();
 
     const summaryData = [
       [
+        'Округ',
+        'Район',
         'ID задания',
         'Количество  ссылок',
         'Количество домов',
@@ -709,6 +935,8 @@
         ''
       ],
       ...archiveReports.map(s => [
+        s.okrug,
+        s.rayon,
         s.taskId,
         1,
         s.totalHouses,
@@ -723,9 +951,9 @@
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Текущие и объединенные');
 
     const detailsData = [
-      ['ID задания', 'Архив', 'Файл', 'Тип', 'Страниц / Строк', 'Детализация'],
+      ['Округ', 'Район', 'ID задания', 'Архив', 'Файл', 'Тип', 'Страниц / Строк', 'Детализация'],
       ...archiveReports.flatMap(rep =>
-        rep.details.map(d => [rep.taskId, rep.archive, d.name, d.type, d.count, d.info])
+        rep.details.map(d => [rep.okrug, rep.rayon, rep.taskId, rep.archive, d.name, d.type, d.count, d.info])
       )
     ];
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
@@ -736,19 +964,23 @@
     XLSX.writeFile(wb, `Текущие_объединенные_${fileLabel}.xlsx`);
   });
 
-  // Выгрузка: Долговые (4 столбца)
+  // Выгрузка: Долговые (Округ, Район первыми, затем прежние столбцы)
   downloadDebtBtn.addEventListener('click', () => {
     if (!archiveReports.length) return;
     const wb = XLSX.utils.book_new();
 
     const summaryData = [
       [
+        'Округ',
+        'Район',
         'ID задания',
         'Количество  ссылок',
         'Количество домов',
         'ЕПД с задолженностью больше года'
       ],
       ...archiveReports.map(s => [
+        s.okrug,
+        s.rayon,
         s.taskId,
         1,
         s.totalHouses,
@@ -760,9 +992,9 @@
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Долговые');
 
     const detailsData = [
-      ['ID задания', 'Архив', 'Файл', 'Тип', 'Страниц / Строк', 'Детализация'],
+      ['Округ', 'Район', 'ID задания', 'Архив', 'Файл', 'Тип', 'Страниц / Строк', 'Детализация'],
       ...archiveReports.flatMap(rep =>
-        rep.details.map(d => [rep.taskId, rep.archive, d.name, d.type, d.count, d.info])
+        rep.details.map(d => [rep.okrug, rep.rayon, rep.taskId, rep.archive, d.name, d.type, d.count, d.info])
       )
     ];
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
