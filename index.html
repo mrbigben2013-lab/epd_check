@@ -195,7 +195,7 @@
   <header>
     <div class="badge-top">Локально в браузере</div>
     <h1>Проверка и сверка архивов</h1>
-    <p class="subtitle">Подсчет ЕПД по страницам PDF, разделам (Дома) и реестру Excel (10-й столбец J, лист 1)</p>
+    <p class="subtitle">Подсчет ЕПД по страницам PDF, улицам и домам (закладки) и реестру Excel (10-й столбец J, лист 1)</p>
   </header>
 
   <div class="dropzone" id="dropzone">
@@ -242,11 +242,20 @@
 
     <div class="card">
       <div class="card-header">
+        <span class="card-title">Улицы</span>
+        <span class="card-pill">PDF</span>
+      </div>
+      <div class="card-value" id="valStreets">0</div>
+      <div class="card-desc">разделов в PDF</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
         <span class="card-title">Дома</span>
         <span class="card-pill">PDF</span>
       </div>
       <div class="card-value" id="valHouses">0</div>
-      <div class="card-desc">разделов (закладок) в PDF</div>
+      <div class="card-desc">подразделов в PDF</div>
     </div>
 
     <div class="card">
@@ -298,7 +307,7 @@
             <th>Файл</th>
             <th>Тип</th>
             <th>Страниц / Строк</th>
-            <th>Дома (закладки) / Детали (ст. J)</th>
+            <th>Улицы и дома (закладки) / Детали (ст. J)</th>
           </tr>
         </thead>
         <tbody id="detailsBody"></tbody>
@@ -357,8 +366,31 @@
 
   async function countPdfBookmarks(pdfDoc) {
     const outline = await pdfDoc.getOutline();
-    if (!outline || outline.length === 0) return 0;
-    return outline.length;
+    if (!outline || outline.length === 0) {
+      return { streets: 0, houses: 0 };
+    }
+
+    const streets = outline.length;
+
+    function countSubItems(items) {
+      let count = 0;
+      for (const item of items) {
+        count++;
+        if (item.items && item.items.length > 0) {
+          count += countSubItems(item.items);
+        }
+      }
+      return count;
+    }
+
+    let houses = 0;
+    for (const rootItem of outline) {
+      if (rootItem.items && rootItem.items.length > 0) {
+        houses += countSubItems(rootItem.items);
+      }
+    }
+
+    return { streets, houses };
   }
 
   async function handleFile(file) {
@@ -401,6 +433,7 @@
 
     let pdfFilesCount = 0;
     let totalPdfPages = 0;
+    let totalStreets = 0;
     let totalHouses = 0;
 
     let totalXlsRows = 0;
@@ -420,16 +453,17 @@
           pdfFilesCount++;
           const pdf = await pdfjsLib.getDocument({ data: item.buffer }).promise;
           const pages = pdf.numPages;
-          const houses = await countPdfBookmarks(pdf);
+          const bookmarks = await countPdfBookmarks(pdf);
 
           totalPdfPages += pages;
-          totalHouses += houses;
+          totalStreets += bookmarks.streets;
+          totalHouses += bookmarks.houses;
 
           lastDetails.push({
             name: item.name,
             type: 'PDF',
             count: pages,
-            info: `Дома (разделов): ${houses}`
+            info: `Улицы: ${bookmarks.streets} | Дома: ${bookmarks.houses}`
           });
         } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
           const workbook = XLSX.read(item.buffer, { type: 'array' });
@@ -445,6 +479,7 @@
             if (!row || row.every(cell => String(cell).trim() === '')) continue;
 
             fileRows++;
+            // 10-й столбец (J) имеет индекс 9
             const valJ = String(row[9] ?? '').trim();
 
             if (valJ === '0') {
@@ -479,6 +514,7 @@
 
     document.getElementById('valPdfFiles').textContent = pdfFilesCount;
     document.getElementById('valPdfPages').textContent = totalPdfPages;
+    document.getElementById('valStreets').textContent = totalStreets;
     document.getElementById('valHouses').textContent = totalHouses;
     document.getElementById('valXlsRows').textContent = totalXlsRows;
     document.getElementById('valCurrent').textContent = countCurrent;
@@ -497,16 +533,17 @@
 
     if (totalPdfPages === totalXlsRows && totalPdfPages > 0) {
       checkBanner.className = 'check-banner ok';
-      checkBanner.textContent = `✓ Сверка сошлась: страниц PDF (${totalPdfPages}) = строк в реестре (${totalXlsRows}) | Домов: ${totalHouses}`;
+      checkBanner.textContent = `✓ Сверка сошлась: страниц PDF (${totalPdfPages}) = строк в реестре (${totalXlsRows}) | Улиц: ${totalStreets}, Домов: ${totalHouses}`;
     } else {
       checkBanner.className = 'check-banner err';
-      checkBanner.textContent = `⚠ Расхождение: страниц PDF (${totalPdfPages}) ≠ строк в реестре (${totalXlsRows}) | Домов: ${totalHouses}`;
+      checkBanner.textContent = `⚠ Расхождение: страниц PDF (${totalPdfPages}) ≠ строк в реестре (${totalXlsRows}) | Улиц: ${totalStreets}, Домов: ${totalHouses}`;
     }
 
     lastSummary = {
       archive: file.name,
       pdfFilesCount,
       totalPdfPages,
+      totalStreets,
       totalHouses,
       totalXlsRows,
       countCurrent,
@@ -526,7 +563,8 @@
       `Архив: ${s.archive}`,
       `PDF-файлов: ${s.pdfFilesCount}`,
       `ЕПД по страницам PDF: ${s.totalPdfPages}`,
-      `Дома (разделов в PDF): ${s.totalHouses}`,
+      `Улицы (разделов в PDF): ${s.totalStreets}`,
+      `Дома (подразделов в PDF): ${s.totalHouses}`,
       `ЕПД по Реестру: ${s.totalXlsRows}`,
       `Текущие (0 / 2, ст. J): ${s.countCurrent}`,
       `Объединенные (1, ст. J): ${s.countMerged}`,
@@ -549,7 +587,8 @@
       ['Архив', s.archive],
       ['PDF-файлов', s.pdfFilesCount],
       ['ЕПД по страницам PDF', s.totalPdfPages],
-      ['Дома (разделов в PDF)', s.totalHouses],
+      ['Улицы (разделов в PDF)', s.totalStreets],
+      ['Дома (подразделов в PDF)', s.totalHouses],
       ['ЕПД по Реестру (строк)', s.totalXlsRows],
       ['Текущие (0 / 2, ст. J)', s.countCurrent],
       ['Объединенные (1, ст. J)', s.countMerged],
