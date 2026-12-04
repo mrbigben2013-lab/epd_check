@@ -411,15 +411,15 @@
     statusText.textContent = `${text} ${percent}%`;
   }
 
-  // Извлечение последнего шестизначного значения (ровно 6 цифр подряд) после "_" перед таким значением
+  // Извлечение последнего шестизначного номера между двумя "_" в имени архива
   function extractTaskId(filename) {
     const baseName = filename.replace(/\.(zip|rar)$/i, '');
-    // Ищем все вхождения: "_" за которым идут ровно 6 цифр (не являющиеся частью более длинного числа)
-    const matches = [...baseName.matchAll(/_(\d{6})(?!\d)/g)];
+    // Ищем все вхождения: "_" + ровно 6 цифр + "_" (между двумя подчёркиваниями)
+    const matches = [...baseName.matchAll(/_(\d{6})(?=_)/g)];
     if (matches.length > 0) {
       return matches[matches.length - 1][1];
     }
-    // Резервный вариант: если нет "_", ищем последнее отдельно стоящее 6-значное число в имени
+    // Резервный вариант: если нет "_..._", ищем последнее отдельно стоящее 6-значное число
     const fallbackMatches = [...baseName.matchAll(/(?<!\d)(\d{6})(?!\d)/g)];
     if (fallbackMatches.length > 0) {
       return fallbackMatches[fallbackMatches.length - 1][1];
