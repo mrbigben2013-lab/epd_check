@@ -7,6 +7,7 @@
   <script defer src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <script defer src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="https://unpkg.com/node-unrar-js@2.0.2/dist/js/unrar.min.js"></script>
   <style>
     :root {
       --bg: #f8fafc;
@@ -195,7 +196,7 @@
   <header>
     <div class="badge-top">Локально в браузере</div>
     <h1>Проверка и сверка архивов</h1>
-    <p class="subtitle">Подсчет ЕПД по страницам PDF, улицам и домам (закладки) и реестру Excel (10-й столбец J, лист 1)</p>
+    <p class="subtitle">Подсчет ЕПД по страницам PDF, улицам/домам (закладки 1-го уровня) и реестру Excel (10-й столбец J, лист 1)</p>
   </header>
 
   <div class="dropzone" id="dropzone">
@@ -203,8 +204,9 @@
     <div class="subtitle">Файлы обрабатываются локально на вашем устройстве без отправки на сервер</div>
     <div class="dropzone-formats">
       <span class="fmt-tag">.ZIP</span>
+      <span class="fmt-tag">.RAR</span>
     </div>
-    <input type="file" id="fileInput" accept=".zip" hidden />
+    <input type="file" id="fileInput" accept=".zip,.rar" hidden />
   </div>
 
   <div class="status-bar">
@@ -246,7 +248,7 @@
         <span class="card-pill">PDF</span>
       </div>
       <div class="card-value" id="valStreets">0</div>
-      <div class="card-desc">разделов в PDF</div>
+      <div class="card-desc">корневых разделов в PDF</div>
     </div>
 
     <div class="card">
@@ -255,7 +257,7 @@
         <span class="card-pill">PDF</span>
       </div>
       <div class="card-value" id="valHouses">0</div>
-      <div class="card-desc">подразделов в PDF</div>
+      <div class="card-desc">подразделов 1-го уровня в PDF</div>
     </div>
 
     <div class="card">
@@ -307,7 +309,7 @@
             <th>Файл</th>
             <th>Тип</th>
             <th>Страниц / Строк</th>
-            <th>Улицы и дома (закладки) / Детали (ст. J)</th>
+            <th>Улицы и Дома / Детали (ст. J)</th>
           </tr>
         </thead>
         <tbody id="detailsBody"></tbody>
@@ -364,33 +366,47 @@
     statusText.textContent = `${text} ${percent}%`;
   }
 
-  async function countPdfBookmarks(pdfDoc) {
+  // Подсчет корневых разделов (Улицы) и подразделов только 1-го уровня вложенности (Дома)
+  async function countPdfStructure(pdfDoc) {
     const outline = await pdfDoc.getOutline();
     if (!outline || outline.length === 0) {
       return { streets: 0, houses: 0 };
     }
 
     const streets = outline.length;
-
-    function countSubItems(items) {
-      let count = 0;
-      for (const item of items) {
-        count++;
-        if (item.items && item.items.length > 0) {
-          count += countSubItems(item.items);
-        }
-      }
-      return count;
-    }
-
     let houses = 0;
-    for (const rootItem of outline) {
-      if (rootItem.items && rootItem.items.length > 0) {
-        houses += countSubItems(rootItem.items);
+
+    for (const section of outline) {
+      if (section.items && Array.isArray(section.items)) {
+        houses += section.items.length;
       }
     }
 
     return { streets, houses };
+  }
+
+  async function extractRarFiles(file) {
+    const arrayBuffer = await file.arrayBuffer();
+    const extractor = await unrar.createExtractorFromData({ data: arrayBuffer });
+    const list = extractor.getFileList();
+    const fileHeaders = [...list.fileHeaders].filter(h => !h.flags.directory && !h.name.startsWith('__MACOSX'));
+    const extracted = extractor.extract({ files: fileHeaders.map(h => h.name) });
+
+    const result = [];
+    let count = 0;
+    const total = fileHeaders.length || 1;
+
+    for (const item of extracted.files) {
+      count++;
+      if (item.extraction) {
+        result.push({
+          name: item.fileHeader.name,
+          buffer: item.extraction.buffer
+        });
+      }
+      setProgress(5 + Math.round((count / total) * 35), 'Распаковка RAR...');
+    }
+    return result;
   }
 
   async function handleFile(file) {
@@ -402,8 +418,8 @@
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 
     const ext = file.name.split('.').pop().toLowerCase();
-    if (ext !== 'zip') {
-      alert('Пожалуйста, выберите архив формата .ZIP');
+    if (!['zip', 'rar'].includes(ext)) {
+      alert('Пожалуйста, выберите архив формата .ZIP или .RAR');
       return;
     }
 
@@ -416,13 +432,21 @@
     let extractedFiles = [];
 
     try {
-      const zip = await JSZip.loadAsync(file);
-      const entries = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
-      for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i];
-        const buf = await entry.async('arraybuffer');
-        extractedFiles.push({ name: entry.name, buffer: buf });
-        setProgress(5 + Math.round(((i + 1) / entries.length) * 35), 'Распаковка ZIP...');
+      if (ext === 'zip') {
+        const zip = await JSZip.loadAsync(file);
+        const entries = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          const buf = await entry.async('arraybuffer');
+          extractedFiles.push({ name: entry.name, buffer: buf });
+          setProgress(5 + Math.round(((i + 1) / entries.length) * 35), 'Распаковка ZIP...');
+        }
+      } else if (ext === 'rar') {
+        if (!window.unrar) {
+          alert('Модуль распаковки RAR еще загружается, подождите 2-3 секунды и попробуйте снова.');
+          return;
+        }
+        extractedFiles = await extractRarFiles(file);
       }
     } catch (err) {
       console.error(err);
@@ -453,17 +477,17 @@
           pdfFilesCount++;
           const pdf = await pdfjsLib.getDocument({ data: item.buffer }).promise;
           const pages = pdf.numPages;
-          const bookmarks = await countPdfBookmarks(pdf);
+          const { streets, houses } = await countPdfStructure(pdf);
 
           totalPdfPages += pages;
-          totalStreets += bookmarks.streets;
-          totalHouses += bookmarks.houses;
+          totalStreets += streets;
+          totalHouses += houses;
 
           lastDetails.push({
             name: item.name,
             type: 'PDF',
             count: pages,
-            info: `Улицы: ${bookmarks.streets} | Дома: ${bookmarks.houses}`
+            info: `Улицы: ${streets} | Дома (1-й ур.): ${houses}`
           });
         } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
           const workbook = XLSX.read(item.buffer, { type: 'array' });
@@ -564,7 +588,7 @@
       `PDF-файлов: ${s.pdfFilesCount}`,
       `ЕПД по страницам PDF: ${s.totalPdfPages}`,
       `Улицы (разделов в PDF): ${s.totalStreets}`,
-      `Дома (подразделов в PDF): ${s.totalHouses}`,
+      `Дома (подразделов 1-го ур. в PDF): ${s.totalHouses}`,
       `ЕПД по Реестру: ${s.totalXlsRows}`,
       `Текущие (0 / 2, ст. J): ${s.countCurrent}`,
       `Объединенные (1, ст. J): ${s.countMerged}`,
@@ -588,7 +612,7 @@
       ['PDF-файлов', s.pdfFilesCount],
       ['ЕПД по страницам PDF', s.totalPdfPages],
       ['Улицы (разделов в PDF)', s.totalStreets],
-      ['Дома (подразделов в PDF)', s.totalHouses],
+      ['Дома (подразделов 1-го ур. в PDF)', s.totalHouses],
       ['ЕПД по Реестру (строк)', s.totalXlsRows],
       ['Текущие (0 / 2, ст. J)', s.countCurrent],
       ['Объединенные (1, ст. J)', s.countMerged],
