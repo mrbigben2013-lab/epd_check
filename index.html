@@ -7,7 +7,6 @@
   <script src="https://cloudflare.com"></script>
   <script src="https://cloudflare.com"></script>
   <script src="https://cloudflare.com"></script>
-  <script src="https://jsdelivr.net"></script>
   <style>
     :root {
       --bg: #f8fafc;
@@ -203,9 +202,8 @@
     <div class="subtitle">Файлы обрабатываются локально на вашем устройстве без отправки на сервер</div>
     <div class="dropzone-formats">
       <span class="fmt-tag">.ZIP</span>
-      <span class="fmt-tag">.RAR</span>
     </div>
-    <input type="file" id="fileInput" accept=".zip,.rar" hidden />
+    <input type="file" id="fileInput" accept=".zip" hidden />
   </div>
 
   <div class="status-bar">
@@ -310,12 +308,6 @@
 <script>
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cloudflare.com';
 
-  if (window.Archive) {
-    Archive.init({
-      workerUrl: 'https://jsdelivr.net'
-    });
-  }
-
   const dropzone = document.getElementById('dropzone');
   const fileInput = document.getElementById('fileInput');
   const statusText = document.getElementById('statusText');
@@ -358,8 +350,8 @@
 
   async function handleFile(file) {
     const ext = file.name.split('.').pop().toLowerCase();
-    if (!['zip', 'rar'].includes(ext)) {
-      alert('Пожалуйста, выберите архив .ZIP или .RAR');
+    if (ext !== 'zip') {
+      alert('Пожалуйста, выберите архив формата .ZIP');
       return;
     }
 
@@ -372,33 +364,13 @@
     let extractedFiles = [];
 
     try {
-      if (ext === 'zip') {
-        const zip = await JSZip.loadAsync(file);
-        const entries = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
-        for (let i = 0; i < entries.length; i++) {
-          const entry = entries[i];
-          const buf = await entry.async('arraybuffer');
-          extractedFiles.push({ name: entry.name, buffer: buf });
-          setProgress(5 + Math.round(((i + 1) / entries.length) * 35), 'Распаковка ZIP...');
-        }
-      } else if (ext === 'rar') {
-        const archive = await Archive.open(file);
-        const obj = await archive.extractFiles();
-        const flatten = (node, prefix = '') => {
-          for (const key in node) {
-            const val = node[key];
-            if (val instanceof File) {
-              extractedFiles.push({ name: prefix + key, fileObj: val });
-            } else if (typeof val === 'object' && val !== null) {
-              flatten(val, prefix + key + '/');
-            }
-          }
-        };
-        flatten(obj);
-        for (let i = 0; i < extractedFiles.length; i++) {
-          extractedFiles[i].buffer = await extractedFiles[i].fileObj.arrayBuffer();
-          setProgress(5 + Math.round(((i + 1) / extractedFiles.length) * 35), 'Распаковка RAR...');
-        }
+      const zip = await JSZip.loadAsync(file);
+      const entries = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        const buf = await entry.async('arraybuffer');
+        extractedFiles.push({ name: entry.name, buffer: buf });
+        setProgress(5 + Math.round(((i + 1) / entries.length) * 35), 'Распаковка ZIP...');
       }
     } catch (err) {
       console.error(err);
