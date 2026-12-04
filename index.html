@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Сверка архива: PDF и Реестр Excel</title>
-  <script src="https://cloudflare.com"></script>
-  <script src="https://cloudflare.com"></script>
-  <script src="https://cloudflare.com"></script>
+  <script defer src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script defer src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script defer src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
       --bg: #f8fafc;
@@ -48,6 +48,7 @@
       cursor: pointer;
       transition: all 0.2s;
       margin-bottom: 16px;
+      user-select: none;
     }
     .dropzone:hover, .dropzone.dragover {
       border-color: var(--primary);
@@ -305,9 +306,8 @@
     </div>
   </div>
 </div>
-<script>
-  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cloudflare.com';
 
+<script>
   const dropzone = document.getElementById('dropzone');
   const fileInput = document.getElementById('fileInput');
   const statusText = document.getElementById('statusText');
@@ -322,19 +322,32 @@
   let lastSummary = null;
   let lastDetails = [];
 
-  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('click', (e) => {
+    if (e.target !== fileInput) {
+      fileInput.value = '';
+      fileInput.click();
+    }
+  });
+
   dropzone.addEventListener('dragover', (e) => {
     e.preventDefault();
     dropzone.classList.add('dragover');
   });
+
   dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+
   dropzone.addEventListener('drop', (e) => {
     e.preventDefault();
     dropzone.classList.remove('dragover');
-    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    if (e.dataTransfer.files && e.dataTransfer.files.length) {
+      handleFile(e.dataTransfer.files[0]);
+    }
   });
+
   fileInput.addEventListener('change', (e) => {
-    if (e.target.files.length) handleFile(e.target.files[0]);
+    if (e.target.files && e.target.files.length) {
+      handleFile(e.target.files[0]);
+    }
   });
 
   function setProgress(percent, text) {
@@ -349,6 +362,13 @@
   }
 
   async function handleFile(file) {
+    if (!window.JSZip || !window.pdfjsLib || !window.XLSX) {
+      alert('Библиотеки анализа еще загружаются, подождите 2-3 секунды и выберите файл снова.');
+      return;
+    }
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+
     const ext = file.name.split('.').pop().toLowerCase();
     if (ext !== 'zip') {
       alert('Пожалуйста, выберите архив формата .ZIP');
@@ -390,65 +410,71 @@
 
     lastDetails = [];
 
-    for (let i = 0; i < extractedFiles.length; i++) {
-      const item = extractedFiles[i];
-      const lowerName = item.name.toLowerCase();
-      setProgress(40 + Math.round(((i + 1) / extractedFiles.length) * 55), 'Анализ файлов...');
+    try {
+      for (let i = 0; i < extractedFiles.length; i++) {
+        const item = extractedFiles[i];
+        const lowerName = item.name.toLowerCase();
+        setProgress(40 + Math.round(((i + 1) / extractedFiles.length) * 55), 'Анализ файлов...');
 
-      if (lowerName.endsWith('.pdf')) {
-        pdfFilesCount++;
-        const pdf = await pdfjsLib.getDocument({ data: item.buffer }).promise;
-        const pages = pdf.numPages;
-        const houses = await countPdfBookmarks(pdf);
+        if (lowerName.endsWith('.pdf')) {
+          pdfFilesCount++;
+          const pdf = await pdfjsLib.getDocument({ data: item.buffer }).promise;
+          const pages = pdf.numPages;
+          const houses = await countPdfBookmarks(pdf);
 
-        totalPdfPages += pages;
-        totalHouses += houses;
+          totalPdfPages += pages;
+          totalHouses += houses;
 
-        lastDetails.push({
-          name: item.name,
-          type: 'PDF',
-          count: pages,
-          info: `Дома (разделов): ${houses}`
-        });
-      } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
-        const workbook = XLSX.read(item.buffer, { type: 'array' });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+          lastDetails.push({
+            name: item.name,
+            type: 'PDF',
+            count: pages,
+            info: `Дома (разделов): ${houses}`
+          });
+        } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
+          const workbook = XLSX.read(item.buffer, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
-        let fileRows = 0;
-        let fCurr = 0, fMerg = 0, fDebt = 0;
+          let fileRows = 0;
+          let fCurr = 0, fMerg = 0, fDebt = 0;
 
-        for (let r = 0; r < rows.length; r++) {
-          const row = rows[r];
-          if (!row || row.every(cell => String(cell).trim() === '')) continue;
+          for (let r = 0; r < rows.length; r++) {
+            const row = rows[r];
+            if (!row || row.every(cell => String(cell).trim() === '')) continue;
 
-          fileRows++;
-          // 10-й столбец (J) имеет индекс 9
-          const valJ = String(row[9] ?? '').trim();
+            fileRows++;
+            const valJ = String(row[9] ?? '').trim();
 
-          if (valJ === '0') {
-            fCurr++;
-          } else if (valJ === '1') {
-            fMerg++;
-          } else if (valJ === '2') {
-            fDebt++;
-            fCurr++;
+            if (valJ === '0') {
+              fCurr++;
+            } else if (valJ === '1') {
+              fMerg++;
+            } else if (valJ === '2') {
+              fDebt++;
+              fCurr++;
+            }
           }
+
+          totalXlsRows += fileRows;
+          countCurrent += fCurr;
+          countMerged += fMerg;
+          countDebt += fDebt;
+
+          lastDetails.push({
+            name: item.name,
+            type: 'XLS',
+            count: fileRows,
+            info: `Текущие: ${fCurr} | Объед.: ${fMerg} | Долг > года: ${fDebt}`
+          });
         }
-
-        totalXlsRows += fileRows;
-        countCurrent += fCurr;
-        countMerged += fMerg;
-        countDebt += fDebt;
-
-        lastDetails.push({
-          name: item.name,
-          type: 'XLS',
-          count: fileRows,
-          info: `Текущие: ${fCurr} | Объед.: ${fMerg} | Долг > года: ${fDebt}`
-        });
       }
+    } catch (err) {
+      console.error(err);
+      setProgress(0, 'Ошибка чтения файлов');
+      alert('Ошибка при анализе PDF или Excel: ' + err.message);
+      return;
     }
 
     document.getElementById('valPdfFiles').textContent = pdfFilesCount;
