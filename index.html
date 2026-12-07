@@ -1864,8 +1864,7 @@
         'Количество домов',
         'Количество ЕПД текущих',
         'Количество ЕПД объединенных',
-        'Итого ЕПД',
-        ''
+        'Итого ЕПД'
       ],
       ...paymentReports.map(s => [
         s.okrug,
@@ -1875,8 +1874,7 @@
         s.totalHouses,
         s.countCurrent,
         s.countMerged,
-        s.totalEpd,
-        ''
+        s.totalEpd
       ])
     ];
     const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
