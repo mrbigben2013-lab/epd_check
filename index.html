@@ -79,8 +79,9 @@
     }
     .status-info { flex: 1; min-width: 240px; }
     .console {
-      background: #0f172a;
-      color: #7dd3fc;
+      background: #ffffff;
+      color: #0f172a;
+      border: 1px solid var(--border);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace;
       font-size: 12px;
       line-height: 1.5;
@@ -92,12 +93,12 @@
       word-break: break-word;
     }
     .console::-webkit-scrollbar { width: 8px; }
-    .console::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
-    .log-line { display: block; }
-    .log-time { color: #64748b; margin-right: 6px; }
-    .log-ok { color: #86efac; }
-    .log-warn { color: #fcd34d; }
-    .log-err { color: #fca5a5; }
+    .console::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    .log-line { display: block; color: #0f172a; }
+    .log-time { color: #94a3b8; margin-right: 6px; }
+    .log-ok { color: #15803d; }
+    .log-warn { color: #b91c1c; }
+    .log-err { color: #b91c1c; }
     .progress-track {
       width: 100%;
       height: 6px;
@@ -247,6 +248,83 @@
     }
     .type-pdf { background: #fee2e2; color: #991b1b; }
     .type-xls { background: #dcfce7; color: #166534; }
+    .row-clickable { cursor: pointer; }
+    .row-clickable:hover td { background: #eff6ff; }
+    .row-hint { font-size: 11px; color: #94a3b8; font-weight: 600; margin-left: 6px; }
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 50;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border-radius: 14px;
+      width: min(860px, 100%);
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+    }
+    .modal-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .modal-title { font-size: 15px; font-weight: 700; word-break: break-word; }
+    .modal-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .modal-close {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      border-radius: 8px;
+      width: 30px;
+      height: 30px;
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .modal-close:hover { background: #e2e8f0; }
+    .modal-body { padding: 16px 20px 20px; overflow-y: auto; }
+    .page-group { margin-bottom: 14px; }
+    .page-group:last-child { margin-bottom: 0; }
+    .page-group-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .page-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+    }
+    .chip-qr1 { background: #dbeafe; border-color: #bfdbfe; color: #1d4ed8; }
+    .chip-qr2 { background: #dcfce7; border-color: #86efac; color: #166534; }
+    .chip-qr0 { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+    .chip-empty { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+    .chip-none { background: #f8fafc; color: #94a3b8; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .dot-qr1 { background: #2563eb; }
+    .dot-qr2 { background: #16a34a; }
+    .dot-qr0 { background: #dc2626; }
+    .dot-empty { background: #f59e0b; }
   </style>
 </head>
 <body>
@@ -282,6 +360,7 @@
   <div class="tabs-bar" id="tabsBar">
     <span class="tabs-label">Архивы (ID задания):</span>
     <div id="tabsContainer" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+    <button type="button" class="tab-btn" id="summaryTabBtn" style="margin-left:auto;">Общая статистика</button>
   </div>
 
   <div class="check-banner" id="checkBanner">Проверка сверки...</div>
@@ -317,6 +396,30 @@
         <span class="card-pill">Σ</span>
       </div>
       <div class="card-value" id="valPdfPages">0</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Текущие</span>
+        <span class="card-pill">1 QR</span>
+      </div>
+      <div class="card-value" id="valCurrent">0</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Объединенные</span>
+        <span class="card-pill">2 QR</span>
+      </div>
+      <div class="card-value" id="valMerged">0</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Задолженность &gt; года</span>
+        <span class="card-pill">2 / I</span>
+      </div>
+      <div class="card-value" id="valDebt">0</div>
     </div>
 
     <div class="card">
@@ -358,30 +461,6 @@
       </div>
       <div class="card-value" id="valXlsRows">0</div>
     </div>
-
-    <div class="card">
-      <div class="card-header">
-        <span class="card-title">Текущие</span>
-        <span class="card-pill">1 QR</span>
-      </div>
-      <div class="card-value" id="valCurrent">0</div>
-    </div>
-
-    <div class="card">
-      <div class="card-header">
-        <span class="card-title">Объединенные</span>
-        <span class="card-pill">2 QR</span>
-      </div>
-      <div class="card-value" id="valMerged">0</div>
-    </div>
-
-    <div class="card">
-      <div class="card-header">
-        <span class="card-title">Задолженность &gt; года</span>
-        <span class="card-pill">2 / I</span>
-      </div>
-      <div class="card-value" id="valDebt">0</div>
-    </div>
   </div>
 
   <div class="details-box">
@@ -405,6 +484,19 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="pageModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" id="modalTitle">Подробный отчёт</div>
+        <div class="modal-sub" id="modalSub"></div>
+      </div>
+      <button type="button" class="modal-close" id="modalClose" aria-label="Закрыть">×</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
 <script type="module">
   import { createExtractorFromData } from 'https://unpkg.com/node-unrar-js@2.0.2/dist/esm/index.js';
   window.__createRarExtractor = createExtractorFromData;
@@ -424,6 +516,12 @@
   const detailsTitle = document.getElementById('detailsTitle');
   const tabsBar = document.getElementById('tabsBar');
   const tabsContainer = document.getElementById('tabsContainer');
+  const summaryTabBtn = document.getElementById('summaryTabBtn');
+  const pageModal = document.getElementById('pageModal');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalSub = document.getElementById('modalSub');
+  const modalBody = document.getElementById('modalBody');
+  const modalClose = document.getElementById('modalClose');
 
   let archiveReports = [];
   let activeIndex = 0;
@@ -826,7 +924,7 @@
         log(`PDF «${item.name}»: страниц ${pages}, улиц ${streets}, домов ${houses}`);
 
         let qr1 = 0, qr2 = 0, qr0 = 0, empty = 0;
-        const empPages = [], qr0Pages = [];
+        const empPages = [], qr0Pages = [], qr1Pages = [], qr2Pages = [];
 
         const batchSize = 15;
         for (let start = 1; start <= pages; start += batchSize) {
@@ -852,8 +950,8 @@
           const results = await Promise.all(tasks);
           for (const { p, res } of results) {
             if (res === 'empty') { empty++; empPages.push(p); }
-            else if (res === 'qr1') qr1++;
-            else if (res === 'qr2') qr2++;
+            else if (res === 'qr1') { qr1++; qr1Pages.push(p); }
+            else if (res === 'qr2') { qr2++; qr2Pages.push(p); }
             else { qr0++; qr0Pages.push(p); }
           }
           setProgress(Math.round(((fileIndex + end / pages) / totalFiles) * 100));
@@ -876,7 +974,14 @@
           name: item.name,
           type: 'PDF',
           count: pages,
-          info: `Улиц: ${streets} | Домов: ${houses} | 1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty}`
+          info: `Улиц: ${streets} | Домов: ${houses} | 1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty}`,
+          pages: {
+            total: pages,
+            qr1Pages,
+            qr2Pages,
+            qr0Pages,
+            emptyPages: empPages
+          }
         });
       } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
         log(`Excel «${item.name}»: чтение реестра для сверки...`);
@@ -956,56 +1061,167 @@
     };
   }
 
+  const SUMMARY_INDEX = -1;
+  let detailsContext = [];
+
+  function sumReports(reports) {
+    const periods = [...new Set(reports.map(r => r.period).filter(Boolean))];
+    const areas = [...new Set(reports.map(r => (r.okrug ? `${r.okrug} — ${r.rayon}` : '')).filter(Boolean))];
+    const agg = {
+      period: periods.join(', ') || '—',
+      areaLabel: areas.join('; ') || '—',
+      pdfFilesCount: 0,
+      totalPdfPages: 0,
+      totalQr1: 0,
+      totalQr2: 0,
+      totalQr0: 0,
+      totalEmpty: 0,
+      totalStreets: 0,
+      totalHouses: 0,
+      totalXlsRows: 0,
+      xlsCurrent: 0,
+      xlsMerged: 0,
+      countDebt: 0,
+      totalEpd: 0,
+      countCurrent: 0,
+      countMerged: 0,
+      details: []
+    };
+    for (const r of reports) {
+      agg.pdfFilesCount += r.pdfFilesCount;
+      agg.totalPdfPages += r.totalPdfPages;
+      agg.totalQr1 += r.totalQr1;
+      agg.totalQr2 += r.totalQr2;
+      agg.totalQr0 += r.totalQr0;
+      agg.totalEmpty += r.totalEmpty;
+      agg.totalStreets += r.totalStreets;
+      agg.totalHouses += r.totalHouses;
+      agg.totalXlsRows += r.totalXlsRows;
+      agg.xlsCurrent += r.xlsCurrent;
+      agg.xlsMerged += r.xlsMerged;
+      agg.countDebt += r.countDebt;
+      agg.totalEpd += r.totalEpd;
+      r.details.forEach(d => agg.details.push({ ...d, archive: r.archive, taskId: r.taskId }));
+    }
+    agg.countCurrent = agg.totalQr1;
+    agg.countMerged = agg.totalQr2;
+    return agg;
+  }
+
+  function setActiveTab(index) {
+    document.querySelectorAll('#tabsContainer .tab-btn').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.idx) === index);
+    });
+    summaryTabBtn.classList.toggle('active', index === SUMMARY_INDEX);
+  }
+
   function renderActiveReport(index) {
     activeIndex = index;
-    const rep = archiveReports[index];
+    const isSummary = index === SUMMARY_INDEX;
+    const rep = isSummary ? sumReports(archiveReports) : archiveReports[index];
     if (!rep) return;
 
-    document.querySelectorAll('.tab-btn').forEach((btn, idx) => {
-      btn.classList.toggle('active', idx === index);
-    });
+    setActiveTab(index);
 
+    document.getElementById('valPeriod').textContent = rep.period || '—';
+    document.getElementById('valArea').textContent = isSummary ? rep.areaLabel : (rep.okrug ? `${rep.okrug} — ${rep.rayon}` : '—');
     document.getElementById('valPdfFiles').textContent = rep.pdfFilesCount;
     document.getElementById('valPdfPages').textContent = rep.totalPdfPages;
+    document.getElementById('valCurrent').textContent = rep.countCurrent;
+    document.getElementById('valMerged').textContent = rep.countMerged;
+    document.getElementById('valDebt').textContent = rep.countDebt;
     document.getElementById('valEmpty').textContent = rep.totalEmpty;
     document.getElementById('valNoQr').textContent = rep.totalQr0;
     document.getElementById('valStreets').textContent = rep.totalStreets;
     document.getElementById('valHouses').textContent = rep.totalHouses;
     document.getElementById('valXlsRows').textContent = rep.totalXlsRows;
-    document.getElementById('valCurrent').textContent = rep.countCurrent;
-    document.getElementById('valMerged').textContent = rep.countMerged;
-    document.getElementById('valDebt').textContent = rep.countDebt;
 
-    // Период и округ/район
-    document.getElementById('valPeriod').textContent = rep.period || '—';
-    document.getElementById('valArea').textContent = rep.okrug
-      ? `${rep.okrug} — ${rep.rayon}`
-      : '—';
-
-    detailsTitle.textContent = `Детализация по файлам (ID ${rep.taskId} — ${rep.archive})`;
+    detailsTitle.textContent = isSummary
+      ? `Детализация по файлам (общая статистика — архивов: ${archiveReports.length})`
+      : `Детализация по файлам (ID ${rep.taskId} — ${rep.archive})`;
     filesCountLabel.textContent = `${rep.details.length} файлов`;
-    detailsBody.innerHTML = rep.details.map(d => `
-      <tr>
-        <td>${d.name}</td>
+
+    detailsContext = [];
+    detailsBody.innerHTML = rep.details.map(d => {
+      const archive = d.archive || rep.archive;
+      const taskId = d.taskId || rep.taskId;
+      const idx = detailsContext.push({ name: d.name, pages: d.pages, archive, taskId }) - 1;
+      const clickable = d.pages ? ` class="row-clickable" data-det="${idx}"` : '';
+      const hint = d.pages ? '<span class="row-hint">подробно ›</span>' : '';
+      return `
+      <tr${clickable}>
+        <td>${d.name}${hint}</td>
         <td><span class="type-badge ${d.type === 'PDF' ? 'type-pdf' : 'type-xls'}">${d.type}</span></td>
         <td><strong>${d.count}</strong></td>
         <td>${d.info}</td>
-      </tr>
-    `).join('');
+      </tr>`;
+    }).join('');
 
-    const areaInfo = rep.okrug ? `[${rep.okrug} / ${rep.rayon}] ` : '';
+    const areaInfo = isSummary ? '' : (rep.okrug ? `[${rep.okrug} / ${rep.rayon}] ` : '');
+    const idInfo = isSummary ? `[Общая статистика — архивов: ${archiveReports.length}] ` : `[ID ${rep.taskId}] `;
     const qrInfo = `1 QR: ${rep.totalQr1} | 2 QR: ${rep.totalQr2} | Без QR: ${rep.totalQr0} | Пустых: ${rep.totalEmpty}`;
+    const xlsInfo = rep.totalXlsRows ? ` | Реестр: текущих ${rep.xlsCurrent}, объед. ${rep.xlsMerged}` : '';
     if (rep.totalXlsRows === 0) {
       checkBanner.className = 'check-banner';
-      checkBanner.textContent = `${areaInfo}[ID ${rep.taskId}] Реестр Excel не найден — сверка недоступна | ${qrInfo} | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
+      checkBanner.textContent = `${areaInfo}${idInfo}Реестр Excel не найден — сверка недоступна | ${qrInfo} | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
     } else if (rep.totalEpd === rep.totalXlsRows) {
       checkBanner.className = 'check-banner ok';
-      checkBanner.textContent = `${areaInfo}[ID ${rep.taskId}] ✓ Сверка сошлась: ЕПД по PDF (${rep.totalEpd}) = строк в реестре (${rep.totalXlsRows}) | ${qrInfo} | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
+      checkBanner.textContent = `${areaInfo}${idInfo}✓ Сверка сошлась: ЕПД по PDF (${rep.totalEpd}) = строк в реестре (${rep.totalXlsRows}) | ${qrInfo}${xlsInfo} | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
     } else {
       checkBanner.className = 'check-banner err';
-      checkBanner.textContent = `${areaInfo}[ID ${rep.taskId}] ⚠ Расхождение: ЕПД по PDF (${rep.totalEpd}) ≠ строк в реестре (${rep.totalXlsRows}) | ${qrInfo} | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
+      checkBanner.textContent = `${areaInfo}${idInfo}⚠ Расхождение: ЕПД по PDF (${rep.totalEpd}) ≠ строк в реестре (${rep.totalXlsRows}) | ${qrInfo}${xlsInfo} | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
     }
   }
+
+  function pageChips(list, cls) {
+    if (!list || !list.length) return '<span class="chip chip-none">—</span>';
+    return list.map(n => `<span class="chip chip-${cls}">${n}</span>`).join('');
+  }
+
+  function openPageReport(item) {
+    const p = item.pages;
+    modalTitle.textContent = item.name;
+    modalSub.textContent = `Архив: ${item.archive} | ID ${item.taskId} | всего страниц: ${p.total}`;
+    const groups = [
+      { label: '1 QR-код (текущие ЕПД)', cls: 'qr1', dot: 'dot-qr1', list: p.qr1Pages },
+      { label: '2 QR-кода (объединённые ЕПД)', cls: 'qr2', dot: 'dot-qr2', list: p.qr2Pages },
+      { label: 'Без QR-кода', cls: 'qr0', dot: 'dot-qr0', list: p.qr0Pages },
+      { label: 'Пустые листы', cls: 'empty', dot: 'dot-empty', list: p.emptyPages }
+    ];
+    modalBody.innerHTML = groups.map(g => `
+      <div class="page-group">
+        <div class="page-group-head">
+          <span class="dot ${g.dot}"></span>${g.label}:
+          <span style="color:#64748b;font-weight:600;">${g.list.length}</span>
+        </div>
+        <div class="page-chips">${pageChips(g.list, g.cls)}</div>
+      </div>
+    `).join('');
+    pageModal.classList.add('open');
+  }
+
+  function closePageReport() {
+    pageModal.classList.remove('open');
+  }
+
+  detailsBody.addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-det]');
+    if (!tr) return;
+    const item = detailsContext[Number(tr.dataset.det)];
+    if (item) openPageReport(item);
+  });
+
+  modalClose.addEventListener('click', closePageReport);
+  pageModal.addEventListener('click', (e) => {
+    if (e.target === pageModal) closePageReport();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closePageReport();
+  });
+
+  summaryTabBtn.addEventListener('click', () => {
+    if (archiveReports.length) renderActiveReport(SUMMARY_INDEX);
+  });
 
   async function handleFiles(files) {
     if (!window.JSZip || !window.pdfjsLib || !window.XLSX) {
@@ -1057,6 +1273,7 @@
         ${rep.taskId}
       </button>
     `).join('');
+    summaryTabBtn.classList.remove('active');
 
     tabsContainer.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1075,18 +1292,6 @@
 
   copyBtn.addEventListener('click', async () => {
     if (!archiveReports.length) return;
-    const headers = [
-      'Округ',
-      'Район',
-      'ID задания',
-      'Количество  ссылок',
-      'Количество домов',
-      'Количество ЕПД текущих',
-      'Количество ЕПД объединенных',
-      'Итого ЕПД',
-      ''
-    ].join('\t');
-
     const rows = archiveReports.map(s => [
       s.okrug,
       s.rayon,
@@ -1099,7 +1304,7 @@
       ''
     ].join('\t'));
 
-    await navigator.clipboard.writeText([headers, ...rows].join('\n'));
+    await navigator.clipboard.writeText(rows.join('\n'));
     const orig = copyBtn.textContent;
     copyBtn.textContent = 'Скопировано!';
     setTimeout(() => (copyBtn.textContent = orig), 2000);
