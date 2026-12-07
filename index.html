@@ -433,6 +433,14 @@
 
     <div class="card">
       <div class="card-header">
+        <span class="card-title">Тип ЕПД</span>
+        <span class="card-pill">ТИП</span>
+      </div>
+      <div class="card-value text" id="valArchiveType">—</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
         <span class="card-title">Округ / Район (первые 3 цифры)</span>
         <span class="card-pill">КОД</span>
       </div>
@@ -1412,6 +1420,7 @@
     debtCardPill.textContent = isDebt ? 'QR есть' : '1 QR + долг';
 
     document.getElementById('valPeriod').textContent = rep.period || '—';
+    document.getElementById('valArchiveType').textContent = isDebt ? 'Долговые' : 'Текущие/Объединенные';
     document.getElementById('valArea').textContent = isSummary ? rep.areaLabel : (rep.okrug ? `${rep.okrug} — ${rep.rayon}` : '—');
     document.getElementById('valPdfFiles').textContent = rep.pdfFilesCount;
     document.getElementById('valPdfPages').textContent = rep.totalPdfPages;
@@ -1626,8 +1635,7 @@
           renderActiveReport(archiveReports.length - 1);
         }
         copyBtn.disabled = false;
-        downloadCurrentBtn.disabled = false;
-        downloadDebtBtn.disabled = false;
+        updateDownloadButtons();
       }
     } catch (err) {
       console.error(err);
@@ -1642,6 +1650,15 @@
     if (rejectedFiles.length) {
       log(`Отклонённые файлы (не выгрузки платёжных документов): ${rejectedFiles.join(', ')}`, 'err');
     }
+  }
+
+  // Доступность кнопок выгрузки: каждая — только при наличии архивов своего типа
+  function updateDownloadButtons() {
+    const hasPayment = archiveReports.some(r => r.archiveType !== 'debt');
+    const hasDebt = archiveReports.some(r => r.archiveType === 'debt');
+    copyBtn.disabled = archiveReports.length === 0;
+    downloadCurrentBtn.disabled = !hasPayment;
+    downloadDebtBtn.disabled = !hasDebt;
   }
 
   function renderTabs() {
@@ -1832,9 +1849,10 @@
     }
   }
 
-  // Выгрузка: Текущие/объединенные (Округ, Район первыми, затем прежние столбцы)
+  // Выгрузка: Текущие/объединенные (только архивы типа «текущие/объединённые»)
   downloadCurrentBtn.addEventListener('click', () => {
-    if (!archiveReports.length) return;
+    const paymentReports = archiveReports.filter(r => r.archiveType !== 'debt');
+    if (!paymentReports.length) return;
     const wb = XLSX.utils.book_new();
 
     const summaryData = [
@@ -1849,7 +1867,7 @@
         'Итого ЕПД',
         ''
       ],
-      ...archiveReports.map(s => [
+      ...paymentReports.map(s => [
         s.okrug,
         s.rayon,
         s.taskId,
@@ -1866,19 +1884,20 @@
     applySheetStyles(wsSummary, summaryData);
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Текущие и объединенные');
 
-    const detailsData = buildDetailsRows(archiveReports);
+    const detailsData = buildDetailsRows(paymentReports);
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
     wsDetails['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
     applySheetStyles(wsDetails, detailsData, { checkCol: DETAILS_CHECK_COL, noWrapCols: [DETAILS_DEBT_COL] });
     XLSX.utils.book_append_sheet(wb, wsDetails, 'Детализация');
 
-    const fileLabel = archiveReports.length === 1 ? archiveReports[0].taskId : `пакет_${archiveReports.length}_арх`;
+    const fileLabel = paymentReports.length === 1 ? paymentReports[0].taskId : `пакет_${paymentReports.length}_арх`;
     XLSX.writeFile(wb, `Текущие_объединенные_${fileLabel}.xlsx`);
   });
 
-  // Выгрузка: Долговые (Округ, Район первыми, затем прежние столбцы)
+  // Выгрузка: Долговые (только архивы типа «долговые»)
   downloadDebtBtn.addEventListener('click', () => {
-    if (!archiveReports.length) return;
+    const debtReports = archiveReports.filter(r => r.archiveType === 'debt');
+    if (!debtReports.length) return;
     const wb = XLSX.utils.book_new();
 
     const summaryData = [
@@ -1888,9 +1907,9 @@
         'ID задания',
         'Количество  ссылок',
         'Количество домов',
-        'ЕПД с задолженностью больше года'
+        'Долговые'
       ],
-      ...archiveReports.map(s => [
+      ...debtReports.map(s => [
         s.okrug,
         s.rayon,
         s.taskId,
@@ -1904,13 +1923,13 @@
     applySheetStyles(wsSummary, summaryData);
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Долговые');
 
-    const detailsData = buildDetailsRows(archiveReports);
+    const detailsData = buildDetailsRows(debtReports);
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
     wsDetails['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
     applySheetStyles(wsDetails, detailsData, { checkCol: DETAILS_CHECK_COL, noWrapCols: [DETAILS_DEBT_COL] });
     XLSX.utils.book_append_sheet(wb, wsDetails, 'Детализация');
 
-    const fileLabel = archiveReports.length === 1 ? archiveReports[0].taskId : `пакет_${archiveReports.length}_арх`;
+    const fileLabel = debtReports.length === 1 ? debtReports[0].taskId : `пакет_${debtReports.length}_арх`;
     XLSX.writeFile(wb, `Долговые_${fileLabel}.xlsx`);
   });
 </script>
