@@ -334,13 +334,41 @@
     .chip-qr2 { background: #dcfce7; border-color: #86efac; color: #166534; }
     .chip-qr0 { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
     .chip-debt { background: #fce7f3; border-color: #f9a8d4; color: #9d174d; }
+    .chip-rest { background: #e2e8f0; border-color: #cbd5e1; color: #0f172a; }
     .chip-empty { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
     .chip-none { background: #f8fafc; color: #94a3b8; }
+    .compare-box {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border);
+    }
+    .compare-formula {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .compare-term {
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      font-variant-numeric: tabular-nums;
+    }
+    .compare-term.t-qr1 { background: #dbeafe; border-color: #bfdbfe; color: #1d4ed8; }
+    .compare-term.t-debt { background: #fce7f3; border-color: #f9a8d4; color: #9d174d; }
+    .compare-term.t-rest { background: #f1f5f9; border-color: #cbd5e1; color: #0f172a; }
+    .compare-op { color: var(--muted); }
+    .compare-caption { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
     .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
     .dot-qr1 { background: #2563eb; }
     .dot-qr2 { background: #16a34a; }
     .dot-qr0 { background: #dc2626; }
     .dot-debt { background: #db2777; }
+    .dot-rest { background: #64748b; }
     .dot-empty { background: #f59e0b; }
   </style>
 </head>
@@ -1266,7 +1294,7 @@
       { label: 'Без QR-кода', cls: 'qr0', dot: 'dot-qr0', list: p.qr0Pages },
       { label: 'Пустые листы', cls: 'empty', dot: 'dot-empty', list: p.emptyPages }
     ];
-    modalBody.innerHTML = groups.map(g => `
+    const groupsHtml = groups.map(g => `
       <div class="page-group">
         <div class="page-group-head">
           <span class="dot ${g.dot}"></span>${g.label}:
@@ -1275,6 +1303,29 @@
         <div class="page-chips">${pageChips(g.list, g.cls)}</div>
       </div>
     `).join('');
+
+    // Текущие без задолженности = 1 QR − задолженность > года
+    const currentPages = p.qr1Pages || [];
+    const debtSet = new Set(p.debtPages || []);
+    const currentWithoutDebt = currentPages.filter(n => !debtSet.has(n));
+    const compareHtml = `
+      <div class="compare-box">
+        <div class="page-group-head">
+          <span class="dot dot-rest"></span>Сравнение: текущие и задолженность &gt; года
+        </div>
+        <div class="compare-formula">
+          <span class="compare-term t-qr1">Текущие (1 QR): ${currentPages.length}</span>
+          <span class="compare-op">−</span>
+          <span class="compare-term t-debt">Задолженность &gt; года: ${debtSet.size}</span>
+          <span class="compare-op">=</span>
+          <span class="compare-term t-rest">Текущие без задолженности: ${currentWithoutDebt.length}</span>
+        </div>
+        <div class="compare-caption">Страницы текущих ЕПД без задолженности за предыдущие периоды:</div>
+        <div class="page-chips">${pageChips(currentWithoutDebt, 'rest')}</div>
+      </div>
+    `;
+
+    modalBody.innerHTML = groupsHtml + compareHtml;
     pageModal.classList.add('open');
   }
 
