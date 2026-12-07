@@ -99,6 +99,21 @@
     .log-ok { color: #15803d; }
     .log-warn { color: #b91c1c; }
     .log-err { color: #b91c1c; }
+    .log-download {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      text-decoration: underline;
+      cursor: pointer;
+      opacity: 0.55;
+    }
+    .log-download:hover:not(:disabled) { opacity: 1; background: transparent; }
+    .log-download:disabled { opacity: 0.3; cursor: not-allowed; }
     .progress-track {
       width: 100%;
       height: 6px;
@@ -318,12 +333,14 @@
     .chip-qr1 { background: #dbeafe; border-color: #bfdbfe; color: #1d4ed8; }
     .chip-qr2 { background: #dcfce7; border-color: #86efac; color: #166534; }
     .chip-qr0 { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+    .chip-debt { background: #fce7f3; border-color: #f9a8d4; color: #9d174d; }
     .chip-empty { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
     .chip-none { background: #f8fafc; color: #94a3b8; }
     .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
     .dot-qr1 { background: #2563eb; }
     .dot-qr2 { background: #16a34a; }
     .dot-qr0 { background: #dc2626; }
+    .dot-debt { background: #db2777; }
     .dot-empty { background: #f59e0b; }
   </style>
 </head>
@@ -348,6 +365,7 @@
   <div class="status-bar">
     <div class="status-info">
       <div class="console" id="logBox"><span class="log-line">Консоль готова. Перетащите архивы .ZIP / .RAR для анализа.</span></div>
+      <button type="button" class="log-download" id="saveLogBtn" disabled>Скачать консоль (.txt)</button>
       <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
     </div>
     <div class="actions">
@@ -417,7 +435,7 @@
     <div class="card">
       <div class="card-header">
         <span class="card-title">Задолженность &gt; года</span>
-        <span class="card-pill">2 / I</span>
+        <span class="card-pill">1 QR + долг</span>
       </div>
       <div class="card-value" id="valDebt">0</div>
     </div>
@@ -506,6 +524,7 @@
   const dropzone = document.getElementById('dropzone');
   const fileInput = document.getElementById('fileInput');
   const logBox = document.getElementById('logBox');
+  const saveLogBtn = document.getElementById('saveLogBtn');
   const progressFill = document.getElementById('progressFill');
   const checkBanner = document.getElementById('checkBanner');
   const copyBtn = document.getElementById('copyBtn');
@@ -564,11 +583,23 @@
     line.appendChild(document.createTextNode(message));
     logBox.appendChild(line);
     logBox.scrollTop = logBox.scrollHeight;
+    saveLogBtn.disabled = false;
   }
 
   function clearLog() {
     logBox.innerHTML = '';
   }
+
+  saveLogBtn.addEventListener('click', () => {
+    const text = logBox.innerText.trim();
+    if (!text) return;
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    const blob = new Blob(['\uFEFF' + text], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Консоль_ЕПД_${stamp}.txt`;
+    a.click();
+  });
 
   function setProgress(percent) {
     progressFill.style.width = `${percent}%`;
@@ -788,9 +819,52 @@
     return { streets, houses };
   }
 
+  // Сборка текстовых строк страницы по координатам (сверху вниз)
+  function buildPageLines(textContent) {
+    const groups = [];
+    for (const it of textContent.items) {
+      if (!it.str || !it.str.trim() || !it.transform) continue;
+      const x = it.transform[4];
+      const y = it.transform[5];
+      let group = groups.find(g => Math.abs(g.y - y) < 3);
+      if (!group) {
+        group = { y, items: [] };
+        groups.push(group);
+      }
+      group.items.push({ x, str: it.str });
+    }
+    groups.sort((a, b) => b.y - a.y); // PDF: больший y — выше на странице
+    return groups.map(g => ({
+      y: g.y,
+      text: g.items.sort((a, b) => a.x - b.x).map(i => i.str).join(' ')
+        .replace(/\s+/g, ' ').trim()
+    }));
+  }
+
+  // Признак «Долг за предыдущие периоды»:
+  // на странице есть графа «Итого к оплате», ниже неё — ячейка
+  // «Долг за предыдущие периоды», а внизу — текст про задолженность по ЖКУ.
+  function detectDebt(textContent) {
+    const lines = buildPageLines(textContent);
+    const fullText = lines.map(l => l.text).join(' ').replace(/\s+/g, ' ').toLowerCase();
+
+    const hasFooterWarning = /у\s+вас\s+имеется\s+задолженность\s+по\s+оплате\s+жку/i.test(fullText);
+    if (!hasFooterWarning) return false;
+
+    const totalIdx = lines.findIndex(l => /итого\s+к\s+оплате/i.test(l.text));
+    if (totalIdx === -1) return false;
+
+    for (let i = totalIdx + 1; i < lines.length; i++) {
+      if (/долг\s+за\s+предыдущие\s+периоды/i.test(lines[i].text)) return true;
+    }
+    return false;
+  }
+
   // Анализ страницы ЕПД по геометрии изображений (QR-коды) и тексту.
-  // Возвращает: 'empty' — пустой лист, 'qr1' — 1 QR (текущий ЕПД),
-  // 'qr2' — 2 QR (объединённый ЕПД), 'qr0' — страница без QR-кода.
+  // Возвращает объект: { kind, debt }
+  // kind: 'empty' — пустой лист, 'qr1' — 1 QR (текущий ЕПД),
+  //       'qr2' — 2 QR (объединённый ЕПД), 'qr0' — страница без QR-кода.
+  // debt: true — страница с 1 QR и задолженностью за предыдущие периоды.
   async function analyzeEpdPageFast(page) {
     const [opList, textContent] = await Promise.all([
       page.getOperatorList(),
@@ -840,19 +914,21 @@
     }
 
     if (textStr.length === 0 && allImagesCount === 0 && vectorOpsCount <= 2) {
-      return 'empty';
+      return { kind: 'empty', debt: false };
     }
 
-    if (qrCandidates.length === 1) return 'qr1';
-    if (qrCandidates.length >= 2) return 'qr2';
+    const debt = detectDebt(textContent);
+
+    if (qrCandidates.length === 1) return { kind: 'qr1', debt };
+    if (qrCandidates.length >= 2) return { kind: 'qr2', debt: false };
 
     const hasPaymentBlock = /ИЗВЕЩЕНИЕ/i.test(textStr) || /КОД\s+ПЛАТЕЛЬЩИКА/i.test(textStr) || /двумерный\s+штрих/i.test(textStr);
     if (hasPaymentBlock) {
       const hasTwoQrText = /Сумма\s+задолженности/i.test(textStr) && /с\s+учетом\s+задолженности/i.test(textStr);
-      return hasTwoQrText ? 'qr2' : 'qr1';
+      return hasTwoQrText ? { kind: 'qr2', debt: false } : { kind: 'qr1', debt };
     }
 
-    return 'qr0';
+    return { kind: 'qr0', debt: false };
   }
 
   async function extractRarFiles(arrayBuffer) {
@@ -917,14 +993,14 @@
 
       if (lowerName.endsWith('.pdf')) {
         pdfFilesCount++;
-        log(`PDF «${item.name}»: открытие документа...`);
+        log(`PDF «${item.name}» (архив «${file.name}»): открытие документа...`);
         const pdf = await pdfjsLib.getDocument({ data: item.buffer }).promise;
         const pages = pdf.numPages;
         const { streets, houses } = await countPdfStructure(pdf);
-        log(`PDF «${item.name}»: страниц ${pages}, улиц ${streets}, домов ${houses}`);
+        log(`PDF «${item.name}» (архив «${file.name}»): страниц ${pages}, улиц ${streets}, домов ${houses}`);
 
-        let qr1 = 0, qr2 = 0, qr0 = 0, empty = 0;
-        const empPages = [], qr0Pages = [], qr1Pages = [], qr2Pages = [];
+        let qr1 = 0, qr2 = 0, qr0 = 0, empty = 0, debtPagesCount = 0;
+        const empPages = [], qr0Pages = [], qr1Pages = [], qr2Pages = [], debtPages = [];
 
         const batchSize = 15;
         for (let start = 1; start <= pages; start += batchSize) {
@@ -933,29 +1009,32 @@
           for (let p = start; p <= end; p++) {
             tasks.push(
               pdf.getPage(p).then(async page => {
-                let res = 'qr0';
+                let res = { kind: 'qr0', debt: false };
                 try {
                   res = await analyzeEpdPageFast(page);
                 } catch (pageErr) {
-                  log(`  Не удалось проанализировать стр. ${p} «${item.name}»: ${pageErr.message}`, 'err');
+                  log(`  Не удалось проанализировать стр. ${p} «${item.name}» (архив «${file.name}»): ${pageErr.message}`, 'err');
                 }
                 page.cleanup();
                 return { p, res };
               }).catch(err => {
-                log(`  Ошибка чтения стр. ${p} «${item.name}»: ${err.message}`, 'err');
-                return { p, res: 'qr0' };
+                log(`  Ошибка чтения стр. ${p} «${item.name}» (архив «${file.name}»): ${err.message}`, 'err');
+                return { p, res: { kind: 'qr0', debt: false } };
               })
             );
           }
           const results = await Promise.all(tasks);
           for (const { p, res } of results) {
-            if (res === 'empty') { empty++; empPages.push(p); }
-            else if (res === 'qr1') { qr1++; qr1Pages.push(p); }
-            else if (res === 'qr2') { qr2++; qr2Pages.push(p); }
+            if (res.kind === 'empty') { empty++; empPages.push(p); }
+            else if (res.kind === 'qr1') {
+              qr1++; qr1Pages.push(p);
+              if (res.debt) { debtPagesCount++; debtPages.push(p); }
+            }
+            else if (res.kind === 'qr2') { qr2++; qr2Pages.push(p); }
             else { qr0++; qr0Pages.push(p); }
           }
           setProgress(Math.round(((fileIndex + end / pages) / totalFiles) * 100));
-          log(`  Анализ страниц ${end}/${pages}: 1 QR — ${qr1}, 2 QR — ${qr2}, без QR — ${qr0}, пустых — ${empty}`);
+          log(`  Анализ «${item.name}» (архив «${file.name}»), стр. ${end}/${pages}: 1 QR — ${qr1}, 2 QR — ${qr2}, без QR — ${qr0}, пустых — ${empty}, долг — ${debtPagesCount}`);
         }
         await pdf.destroy();
 
@@ -966,39 +1045,41 @@
         totalQr2 += qr2;
         totalQr0 += qr0;
         totalEmpty += empty;
+        countDebt += debtPagesCount;
 
-        if (empPages.length) log(`  Пустые листы «${item.name}»: стр. ${empPages.join(', ')}`, 'warn');
-        if (qr0Pages.length) log(`  Без QR-кода «${item.name}»: стр. ${qr0Pages.join(', ')}`, 'warn');
+        if (empPages.length) log(`  Пустые листы «${item.name}» (архив «${file.name}»): стр. ${empPages.join(', ')}`, 'warn');
+        if (qr0Pages.length) log(`  Без QR-кода «${item.name}» (архив «${file.name}»): стр. ${qr0Pages.join(', ')}`, 'warn');
+        if (debtPages.length) log(`  Задолженность > года «${item.name}» (архив «${file.name}»): стр. ${debtPages.join(', ')}`, 'warn');
 
         details.push({
           name: item.name,
           type: 'PDF',
           count: pages,
-          info: `Улиц: ${streets} | Домов: ${houses} | 1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty}`,
+          info: `Улиц: ${streets} | Домов: ${houses} | 1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty} | Долг: ${debtPagesCount}`,
           pages: {
             total: pages,
             qr1Pages,
             qr2Pages,
             qr0Pages,
-            emptyPages: empPages
+            emptyPages: empPages,
+            debtPages
           }
         });
       } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
-        log(`Excel «${item.name}»: чтение реестра для сверки...`);
+        log(`Excel «${item.name}» (архив «${file.name}»): чтение реестра для сверки...`);
         const workbook = XLSX.read(item.buffer, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[firstSheetName];
         const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
         let fileRows = 0;
-        let fCurr = 0, fMerg = 0, fDebt = 0;
+        let fCurr = 0, fMerg = 0;
 
         for (let r = 0; r < rows.length; r++) {
           const row = rows[r];
           if (!row || row.every(cell => String(cell).trim() === '')) continue;
 
           fileRows++;
-          const valI = String(row[8] ?? '').trim(); // 9-й столбец (I)
           const valJ = String(row[9] ?? '').trim(); // 10-й столбец (J)
 
           if (valJ === '0') {
@@ -1006,25 +1087,21 @@
           } else if (valJ === '1') {
             fMerg++;
           } else if (valJ === '2') {
-            fDebt++;
             fCurr++;
-          } else if (valJ === '' && valI !== '') {
-            fDebt++;
           }
         }
 
         totalXlsRows += fileRows;
         xlsCurrent += fCurr;
         xlsMerged += fMerg;
-        countDebt += fDebt;
 
-        log(`Excel «${item.name}» (справочно): строк ${fileRows} — текущие ${fCurr}, объединённые ${fMerg}, долг > года ${fDebt}`);
+        log(`Excel «${item.name}» (архив «${file.name}», справочно): строк ${fileRows} — текущие ${fCurr}, объединённые ${fMerg}`);
 
         details.push({
           name: item.name,
           type: 'XLS',
           count: fileRows,
-          info: `Реестр (сверка): строк ${fileRows} | Текущие: ${fCurr} | Объед.: ${fMerg} | Долг > года: ${fDebt}`
+          info: `Реестр (сверка): строк ${fileRows} | Текущие: ${fCurr} | Объед.: ${fMerg}`
         });
       }
     }
@@ -1159,7 +1236,7 @@
 
     const areaInfo = isSummary ? '' : (rep.okrug ? `[${rep.okrug} / ${rep.rayon}] ` : '');
     const idInfo = isSummary ? `[Общая статистика — архивов: ${archiveReports.length}] ` : `[ID ${rep.taskId}] `;
-    const qrInfo = `1 QR: ${rep.totalQr1} | 2 QR: ${rep.totalQr2} | Без QR: ${rep.totalQr0} | Пустых: ${rep.totalEmpty}`;
+    const qrInfo = `1 QR: ${rep.totalQr1} | 2 QR: ${rep.totalQr2} | Долг > года: ${rep.countDebt} | Без QR: ${rep.totalQr0} | Пустых: ${rep.totalEmpty}`;
     const xlsInfo = rep.totalXlsRows ? ` | Реестр: текущих ${rep.xlsCurrent}, объед. ${rep.xlsMerged}` : '';
     if (rep.totalXlsRows === 0) {
       checkBanner.className = 'check-banner';
@@ -1185,6 +1262,7 @@
     const groups = [
       { label: '1 QR-код (текущие ЕПД)', cls: 'qr1', dot: 'dot-qr1', list: p.qr1Pages },
       { label: '2 QR-кода (объединённые ЕПД)', cls: 'qr2', dot: 'dot-qr2', list: p.qr2Pages },
+      { label: 'Задолженность > года (1 QR + «Долг за предыдущие периоды»)', cls: 'debt', dot: 'dot-debt', list: p.debtPages },
       { label: 'Без QR-кода', cls: 'qr0', dot: 'dot-qr0', list: p.qr0Pages },
       { label: 'Пустые листы', cls: 'empty', dot: 'dot-empty', list: p.emptyPages }
     ];
@@ -1248,6 +1326,7 @@
     tabsBar.style.display = 'none';
     tabsContainer.innerHTML = '';
     archiveReports = [];
+    activeIndex = 0;
     setProgress(0);
 
     try {
@@ -1257,7 +1336,18 @@
         setProgress(Math.round((i / validFiles.length) * 100));
         const report = await processSingleArchive(f, i, validFiles.length);
         archiveReports.push(report);
-        log(`Итог «${f.name}»: PDF ${report.pdfFilesCount}, страниц ${report.totalPdfPages} (пустых ${report.totalEmpty}), 1 QR ${report.totalQr1}, 2 QR ${report.totalQr2}, без QR ${report.totalQr0}, реестр ${report.totalXlsRows} стр.`, 'ok');
+        log(`Итог «${f.name}»: PDF ${report.pdfFilesCount}, страниц ${report.totalPdfPages} (пустых ${report.totalEmpty}), 1 QR ${report.totalQr1}, 2 QR ${report.totalQr2}, без QR ${report.totalQr0}, долг ${report.countDebt}, реестр ${report.totalXlsRows} стр.`, 'ok');
+
+        // Показываем результат сразу, не дожидаясь остальных архивов
+        renderTabs();
+        if (activeIndex === SUMMARY_INDEX) {
+          renderActiveReport(SUMMARY_INDEX);
+        } else {
+          renderActiveReport(archiveReports.length - 1);
+        }
+        copyBtn.disabled = false;
+        downloadCurrentBtn.disabled = false;
+        downloadDebtBtn.disabled = false;
       }
     } catch (err) {
       console.error(err);
@@ -1267,27 +1357,23 @@
       return;
     }
 
+    setProgress(100);
+    log(`Готово: обработано архивов — ${archiveReports.length}`, 'ok');
+  }
+
+  function renderTabs() {
     tabsBar.style.display = 'flex';
     tabsContainer.innerHTML = archiveReports.map((rep, idx) => `
-      <button type="button" class="tab-btn ${idx === 0 ? 'active' : ''}" data-idx="${idx}">
+      <button type="button" class="tab-btn ${idx === activeIndex ? 'active' : ''}" data-idx="${idx}">
         ${rep.taskId}
       </button>
     `).join('');
-    summaryTabBtn.classList.remove('active');
 
     tabsContainer.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         renderActiveReport(Number(btn.dataset.idx));
       });
     });
-
-    renderActiveReport(0);
-
-    setProgress(100);
-    log(`Готово: обработано архивов — ${archiveReports.length}`, 'ok');
-    copyBtn.disabled = false;
-    downloadCurrentBtn.disabled = false;
-    downloadDebtBtn.disabled = false;
   }
 
   copyBtn.addEventListener('click', async () => {
