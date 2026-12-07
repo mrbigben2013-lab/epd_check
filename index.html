@@ -455,7 +455,7 @@
       <div class="card-value" id="valPdfPages">0</div>
     </div>
 
-    <div class="card">
+    <div class="card" id="cardCurrent">
       <div class="card-header">
         <span class="card-title">Текущие</span>
         <span class="card-pill">1 QR</span>
@@ -463,7 +463,7 @@
       <div class="card-value" id="valCurrent">0</div>
     </div>
 
-    <div class="card">
+    <div class="card" id="cardMerged">
       <div class="card-header">
         <span class="card-title">Объединенные</span>
         <span class="card-pill">2 QR</span>
@@ -471,10 +471,10 @@
       <div class="card-value" id="valMerged">0</div>
     </div>
 
-    <div class="card">
+    <div class="card" id="cardDebt">
       <div class="card-header">
-        <span class="card-title">Задолженность &gt; года</span>
-        <span class="card-pill">1 QR + долг</span>
+        <span class="card-title" id="debtCardTitle">Задолженность &gt; года</span>
+        <span class="card-pill" id="debtCardPill">1 QR + долг</span>
       </div>
       <div class="card-value" id="valDebt">0</div>
     </div>
@@ -577,6 +577,10 @@
   const tabsBar = document.getElementById('tabsBar');
   const tabsContainer = document.getElementById('tabsContainer');
   const summaryTabBtn = document.getElementById('summaryTabBtn');
+  const cardCurrent = document.getElementById('cardCurrent');
+  const cardMerged = document.getElementById('cardMerged');
+  const debtCardTitle = document.getElementById('debtCardTitle');
+  const debtCardPill = document.getElementById('debtCardPill');
   const pageModal = document.getElementById('pageModal');
   const modalTitle = document.getElementById('modalTitle');
   const modalSub = document.getElementById('modalSub');
@@ -845,6 +849,19 @@
     return { code: code.slice(0, 3), okrug, rayon };
   }
 
+  // Тип архива по наименованию:
+  //   'debt'    — _2_ или _DOLGOVYE_  (долговая выгрузка)
+  //   'payment' — _1_ или _TEKUSHCHIE_ (текущие / объединённые)
+  //   null      — маркеров нет, файл не является выгрузкой платёжных документов
+  function detectArchiveType(filename) {
+    const base = archiveBaseName(filename).toUpperCase();
+    const hasDebtMark = /DOLGOVYE/.test(base) || /(^|[_\-\s])2([_\-.\s]|$)/.test(base);
+    const hasPayMark = /TEKUSHCHIE/.test(base) || /(^|[_\-\s])1([_\-.\s]|$)/.test(base);
+    if (hasDebtMark) return 'debt';
+    if (hasPayMark) return 'payment';
+    return null;
+  }
+
   async function countPdfStructure(pdfDoc) {
     const outline = await pdfDoc.getOutline();
     if (!outline || outline.length === 0) {
@@ -902,11 +919,13 @@
   }
 
   // Анализ страницы ЕПД по геометрии изображений (QR-коды) и тексту.
+  // mode: 'payment' — обычная выгрузка (1 QR / 2 QR / долг по тексту),
+  //       'debt'    — долговая выгрузка: важно только наличие QR-кода.
   // Возвращает объект: { kind, debt }
-  // kind: 'empty' — пустой лист, 'qr1' — 1 QR (текущий ЕПД),
-  //       'qr2' — 2 QR (объединённый ЕПД), 'qr0' — страница без QR-кода.
-  // debt: true — страница с 1 QR и задолженностью за предыдущие периоды.
-  async function analyzeEpdPageFast(page) {
+  // kind: 'empty' — пустой лист, 'qr1' — 1 QR, 'qr2' — 2 QR,
+  //       'qr0' — без QR-кода, 'qr' — есть QR (режим debt), 'none' — нет QR (режим debt),
+  //       'error' — страницу не удалось прочитать.
+  async function analyzeEpdPageFast(page, mode = 'payment') {
     const [opList, textContent] = await Promise.all([
       page.getOperatorList(),
       page.getTextContent()
@@ -958,12 +977,19 @@
       return { kind: 'empty', debt: false };
     }
 
+    const hasPaymentBlock = /ИЗВЕЩЕНИЕ/i.test(textStr) || /КОД\s+ПЛАТЕЛЬЩИКА/i.test(textStr) || /двумерный\s+штрих/i.test(textStr);
+
+    // Долговой режим: только наличие QR-кода, количество не важно
+    if (mode === 'debt') {
+      const hasQr = qrCandidates.length > 0 || hasPaymentBlock;
+      return { kind: hasQr ? 'qr' : 'none', debt: false };
+    }
+
     const debt = detectDebt(textContent);
 
     if (qrCandidates.length === 1) return { kind: 'qr1', debt };
     if (qrCandidates.length >= 2) return { kind: 'qr2', debt: false };
 
-    const hasPaymentBlock = /ИЗВЕЩЕНИЕ/i.test(textStr) || /КОД\s+ПЛАТЕЛЬЩИКА/i.test(textStr) || /двумерный\s+штрих/i.test(textStr);
     if (hasPaymentBlock) {
       const hasTwoQrText = /Сумма\s+задолженности/i.test(textStr) && /с\s+учетом\s+задолженности/i.test(textStr);
       return hasTwoQrText ? { kind: 'qr2', debt: false } : { kind: 'qr1', debt };
@@ -1004,12 +1030,14 @@
   // Параллельный анализ страниц: диапазоны страниц раздаются отдельным
   // воркерам pdf.js. mainPdf — уже открытый документ для первого диапазона.
   async function analyzePdfPages(mainPdf, numPages, workers, rawBuffer, hooks = {}) {
+    const mode = hooks.mode || 'payment';
     const result = {
       qr1Pages: [],
       qr2Pages: [],
       qr0Pages: [],
       emptyPages: [],
       debtPages: [],
+      qrPresentPages: [],
       errorPages: []
     };
     const ranges = [];
@@ -1038,7 +1066,7 @@
               pdf.getPage(q).then(async page => {
                 let res = { kind: 'error', debt: false };
                 try {
-                  res = await analyzeEpdPageFast(page);
+                  res = await analyzeEpdPageFast(page, mode);
                 } catch (pageErr) {
                   if (hooks.onPageError) hooks.onPageError(q, pageErr);
                 }
@@ -1053,7 +1081,12 @@
           const out = await Promise.all(tasks);
           for (const { q, res } of out) {
             done++;
-            if (res.kind === 'qr1') {
+            if (mode === 'debt') {
+              if (res.kind === 'empty') result.emptyPages.push(q);
+              else if (res.kind === 'qr') result.qrPresentPages.push(q);
+              else if (res.kind === 'none') result.qr0Pages.push(q);
+              else result.errorPages.push(q);
+            } else if (res.kind === 'qr1') {
               result.qr1Pages.push(q);
               if (res.debt) result.debtPages.push(q);
             } else if (res.kind === 'qr2') {
@@ -1101,6 +1134,12 @@
   }
 
   async function processSingleArchive(file, fileIndex = 0, totalFiles = 1) {
+    const archiveType = detectArchiveType(file.name);
+    if (!archiveType) {
+      throw new Error('Файл не является выгрузкой платежных документов');
+    }
+    const isDebtArchive = archiveType === 'debt';
+
     const ext = file.name.split('.').pop().toLowerCase();
     let extractedFiles = [];
 
@@ -1120,6 +1159,7 @@
 
     const pdfItems = extractedFiles.filter(i => i.name.toLowerCase().endsWith('.pdf'));
     const xlsItems = extractedFiles.filter(i => /\.(xlsx|xls|csv)$/i.test(i.name));
+    log(`«${file.name}»: тип — ${isDebtArchive ? 'долговой' : 'текущие/объединённые'}`);
     log(`«${file.name}»: файлов ${extractedFiles.length} — PDF: ${pdfItems.length}, Excel: ${xlsItems.length}, прочих: ${extractedFiles.length - pdfItems.length - xlsItems.length}`);
 
     let pdfFilesCount = 0;
@@ -1150,6 +1190,7 @@
 
         const startedAt = performance.now();
         const pagesInfo = await analyzePdfPages(pdf, pages, workers, rawBuffer, {
+          mode: isDebtArchive ? 'debt' : 'payment',
           onProgress: (donePages, totalPages) => {
             setProgress(Math.round(((fileIndex + donePages / totalPages) / totalFiles) * 100));
             if (donePages % 100 === 0 || donePages === totalPages) {
@@ -1162,11 +1203,12 @@
         });
         await pdf.destroy();
 
-        const qr1Pages = pagesInfo.qr1Pages;
-        const qr2Pages = pagesInfo.qr2Pages;
+        const qr1Pages = isDebtArchive ? [] : pagesInfo.qr1Pages;
+        const qr2Pages = isDebtArchive ? [] : pagesInfo.qr2Pages;
         const qr0Pages = pagesInfo.qr0Pages;
         const empPages = pagesInfo.emptyPages;
-        const debtPages = pagesInfo.debtPages;
+        // В долговом архиве долговыми считаются все страницы с QR-кодом
+        const debtPages = isDebtArchive ? pagesInfo.qrPresentPages : pagesInfo.debtPages;
         const errorPages = pagesInfo.errorPages;
         const qr1 = qr1Pages.length;
         const qr2 = qr2Pages.length;
@@ -1188,7 +1230,9 @@
 
         if (empPages.length) log(`  Пустые листы «${item.name}» (архив «${file.name}»): стр. ${empPages.join(', ')}`, 'warn');
         if (qr0Pages.length) log(`  Без QR-кода «${item.name}» (архив «${file.name}»): стр. ${qr0Pages.join(', ')}`, 'warn');
-        if (debtPages.length) log(`  Задолженность > года «${item.name}» (архив «${file.name}»): стр. ${debtPages.join(', ')}`, 'warn');
+        if (debtPages.length) {
+          log(`  ${isDebtArchive ? 'Долговые' : 'Задолженность > года'} «${item.name}» (архив «${file.name}»): стр. ${debtPages.join(', ')}`, 'warn');
+        }
         if (errorPages.length) log(`  Ошибки чтения «${item.name}» (архив «${file.name}»): стр. ${errorPages.join(', ')}`, 'err');
 
         details.push({
@@ -1197,14 +1241,19 @@
           count: pages,
           streets,
           houses,
-          info: `1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty} | Долг: ${debtPagesCount}`,
+          archiveType,
+          info: isDebtArchive
+            ? `QR есть: ${debtPagesCount} | Без QR: ${qr0} | Пустых: ${empty}`
+            : `1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty} | Долг: ${debtPagesCount}`,
           pages: {
             total: pages,
+            archiveType,
             qr1Pages,
             qr2Pages,
             qr0Pages,
             emptyPages: empPages,
             debtPages,
+            qrPresentPages: pagesInfo.qrPresentPages,
             errorPages
           }
         });
@@ -1235,16 +1284,25 @@
         }
 
         totalXlsRows += fileRows;
-        xlsCurrent += fCurr;
-        xlsMerged += fMerg;
-
-        log(`Excel «${item.name}» (архив «${file.name}», справочно): строк ${fileRows} — текущие ${fCurr}, объединённые ${fMerg}`);
+        if (isDebtArchive) {
+          // В долговом архиве все строки реестра — долговые
+          xlsCurrent += 0;
+          xlsMerged += 0;
+          log(`Excel «${item.name}» (архив «${file.name}», долговой): строк ${fileRows} — все считаются долговыми`);
+        } else {
+          xlsCurrent += fCurr;
+          xlsMerged += fMerg;
+          log(`Excel «${item.name}» (архив «${file.name}», справочно): строк ${fileRows} — текущие ${fCurr}, объединённые ${fMerg}`);
+        }
 
         details.push({
           name: item.name,
           type: 'XLS',
           count: fileRows,
-          info: `Реестр (сверка): строк ${fileRows} | Текущие: ${fCurr} | Объед.: ${fMerg}`
+          archiveType,
+          info: isDebtArchive
+            ? `Реестр (долговой): строк ${fileRows} — все долговые`
+            : `Реестр (сверка): строк ${fileRows} | Текущие: ${fCurr} | Объед.: ${fMerg}`
         });
       }
     }
@@ -1260,6 +1318,7 @@
       okrug: area.okrug,
       rayon: area.rayon,
       archive: file.name,
+      archiveType,
       pdfFilesCount,
       totalPdfPages,
       totalStreets,
@@ -1305,6 +1364,7 @@
       totalEpd: 0,
       countCurrent: 0,
       countMerged: 0,
+      archiveType: 'payment',
       details: []
     };
     for (const r of reports) {
@@ -1325,6 +1385,7 @@
     }
     agg.countCurrent = agg.totalQr1;
     agg.countMerged = agg.totalQr2;
+    agg.archiveType = reports.length > 0 && reports.every(r => r.archiveType === 'debt') ? 'debt' : 'payment';
     return agg;
   }
 
@@ -1342,6 +1403,13 @@
     if (!rep) return;
 
     setActiveTab(index);
+
+    // Долговой архив: скрываем «Текущие»/«Объединенные», карточка долга — «Долговые»
+    const isDebt = rep.archiveType === 'debt';
+    cardCurrent.style.display = isDebt ? 'none' : '';
+    cardMerged.style.display = isDebt ? 'none' : '';
+    debtCardTitle.textContent = isDebt ? 'Долговые' : 'Задолженность > года';
+    debtCardPill.textContent = isDebt ? 'QR есть' : '1 QR + долг';
 
     document.getElementById('valPeriod').textContent = rep.period || '—';
     document.getElementById('valArea').textContent = isSummary ? rep.areaLabel : (rep.okrug ? `${rep.okrug} — ${rep.rayon}` : '—');
@@ -1381,8 +1449,12 @@
 
     const areaInfo = isSummary ? '' : (rep.okrug ? `[${rep.okrug} / ${rep.rayon}] ` : '');
     const idInfo = isSummary ? `[Общая статистика — архивов: ${archiveReports.length}] ` : `[ID ${rep.taskId}] `;
-    const qrInfo = `1 QR: ${rep.totalQr1} | 2 QR: ${rep.totalQr2} | Долг > года: ${rep.countDebt} | Без QR: ${rep.totalQr0} | Пустых: ${rep.totalEmpty}`;
-    const xlsInfo = rep.totalXlsRows ? ` | Реестр: текущих ${rep.xlsCurrent}, объед. ${rep.xlsMerged}` : '';
+    const qrInfo = isDebt
+      ? `Долговые: ${rep.countDebt} | Без QR: ${rep.totalQr0} | Пустых: ${rep.totalEmpty}`
+      : `1 QR: ${rep.totalQr1} | 2 QR: ${rep.totalQr2} | Долг > года: ${rep.countDebt} | Без QR: ${rep.totalQr0} | Пустых: ${rep.totalEmpty}`;
+    const xlsInfo = isDebt
+      ? (rep.totalXlsRows ? ` | Реестр: все строки долговые (${rep.totalXlsRows})` : '')
+      : (rep.totalXlsRows ? ` | Реестр: текущих ${rep.xlsCurrent}, объед. ${rep.xlsMerged}` : '');
     if (rep.totalXlsRows === 0) {
       checkBanner.className = 'check-banner';
       checkBanner.textContent = `${areaInfo}${idInfo}Реестр Excel не найден — сверка недоступна | ${qrInfo} | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
@@ -1402,15 +1474,22 @@
 
   function openPageReport(item) {
     const p = item.pages;
+    const isDebt = p.archiveType === 'debt';
     modalTitle.textContent = item.name;
-    modalSub.textContent = `Архив: ${item.archive} | ID ${item.taskId} | всего страниц: ${p.total}`;
-    const groups = [
-      { label: '1 QR-код (текущие ЕПД)', cls: 'qr1', dot: 'dot-qr1', list: p.qr1Pages },
-      { label: '2 QR-кода (объединённые ЕПД)', cls: 'qr2', dot: 'dot-qr2', list: p.qr2Pages },
-      { label: 'Задолженность > года (1 QR + «Долг за предыдущие периоды»)', cls: 'debt', dot: 'dot-debt', list: p.debtPages },
-      { label: 'Без QR-кода', cls: 'qr0', dot: 'dot-qr0', list: p.qr0Pages },
-      { label: 'Пустые листы', cls: 'empty', dot: 'dot-empty', list: p.emptyPages }
-    ];
+    modalSub.textContent = `Архив: ${item.archive} | ID ${item.taskId} | всего страниц: ${p.total}${isDebt ? ' | долговой' : ''}`;
+    const groups = isDebt
+      ? [
+          { label: 'Долговые (QR-код есть)', cls: 'debt', dot: 'dot-debt', list: p.qrPresentPages || p.debtPages },
+          { label: 'Без QR-кода', cls: 'qr0', dot: 'dot-qr0', list: p.qr0Pages },
+          { label: 'Пустые листы', cls: 'empty', dot: 'dot-empty', list: p.emptyPages }
+        ]
+      : [
+          { label: '1 QR-код (текущие ЕПД)', cls: 'qr1', dot: 'dot-qr1', list: p.qr1Pages },
+          { label: '2 QR-кода (объединённые ЕПД)', cls: 'qr2', dot: 'dot-qr2', list: p.qr2Pages },
+          { label: 'Задолженность > года (1 QR + «Долг за предыдущие периоды»)', cls: 'debt', dot: 'dot-debt', list: p.debtPages },
+          { label: 'Без QR-кода', cls: 'qr0', dot: 'dot-qr0', list: p.qr0Pages },
+          { label: 'Пустые листы', cls: 'empty', dot: 'dot-empty', list: p.emptyPages }
+        ];
     if (p.errorPages && p.errorPages.length) {
       groups.push({ label: 'Ошибки чтения страницы', cls: 'qr0', dot: 'dot-qr0', list: p.errorPages });
     }
@@ -1423,6 +1502,12 @@
         <div class="page-chips">${pageChips(g.list, g.cls)}</div>
       </div>
     `).join('');
+
+    if (isDebt) {
+      modalBody.innerHTML = groupsHtml;
+      pageModal.classList.add('open');
+      return;
+    }
 
     // Текущие без задолженности = 1 QR − задолженность > года
     const currentPages = p.qr1Pages || [];
@@ -1490,6 +1575,20 @@
     log(`Выбрано архивов: ${validFiles.length}`);
     validFiles.forEach(f => log(`  • ${f.name} (${(f.size / 1024 / 1024).toFixed(2)} МБ)`));
 
+    // Проверка типа выгрузки по наименованию до распаковки
+    const acceptedFiles = [];
+    const rejectedFiles = [];
+    for (const f of validFiles) {
+      const type = detectArchiveType(f.name);
+      if (!type) {
+        rejectedFiles.push(f.name);
+        log(`Ошибка: «${f.name}» — файл не является выгрузкой платежных документов (нет _1_/_TEKUSHCHIE_ или _2_/_DOLGOVYE_)`, 'err');
+      } else {
+        acceptedFiles.push(f);
+        log(`  тип «${f.name}»: ${type === 'debt' ? 'долговой (_2_/_DOLGOVYE_)' : 'текущие/объединённые (_1_/_TEKUSHCHIE_)'}`);
+      }
+    }
+
     copyBtn.disabled = true;
     downloadCurrentBtn.disabled = true;
     downloadDebtBtn.disabled = true;
@@ -1500,14 +1599,24 @@
     activeIndex = 0;
     setProgress(0);
 
+    if (acceptedFiles.length === 0) {
+      checkBanner.className = 'check-banner err';
+      checkBanner.textContent = 'Файл не является выгрузкой платежных документов';
+      alert('Файл не является выгрузкой платежных документов.\n\nВ имени архива должен быть маркер _1_ / _TEKUSHCHIE_ (текущие и объединённые) или _2_ / _DOLGOVYE_ (долговые).');
+      return;
+    }
+
     try {
-      for (let i = 0; i < validFiles.length; i++) {
-        const f = validFiles[i];
-        log(`=== Архив ${i + 1} из ${validFiles.length}: ${f.name} ===`);
-        setProgress(Math.round((i / validFiles.length) * 100));
-        const report = await processSingleArchive(f, i, validFiles.length);
+      for (let i = 0; i < acceptedFiles.length; i++) {
+        const f = acceptedFiles[i];
+        log(`=== Архив ${i + 1} из ${acceptedFiles.length}: ${f.name} ===`);
+        setProgress(Math.round((i / acceptedFiles.length) * 100));
+        const report = await processSingleArchive(f, i, acceptedFiles.length);
         archiveReports.push(report);
-        log(`Итог «${f.name}»: PDF ${report.pdfFilesCount}, страниц ${report.totalPdfPages} (пустых ${report.totalEmpty}), 1 QR ${report.totalQr1}, 2 QR ${report.totalQr2}, без QR ${report.totalQr0}, долг ${report.countDebt}, реестр ${report.totalXlsRows} стр.`, 'ok');
+        const reportSummary = report.archiveType === 'debt'
+          ? `PDF ${report.pdfFilesCount}, страниц ${report.totalPdfPages} (пустых ${report.totalEmpty}), долговых ${report.countDebt}, без QR ${report.totalQr0}, реестр ${report.totalXlsRows} стр.`
+          : `PDF ${report.pdfFilesCount}, страниц ${report.totalPdfPages} (пустых ${report.totalEmpty}), 1 QR ${report.totalQr1}, 2 QR ${report.totalQr2}, без QR ${report.totalQr0}, долг ${report.countDebt}, реестр ${report.totalXlsRows} стр.`;
+        log(`Итог «${f.name}»: ${reportSummary}`, 'ok');
 
         // Показываем результат сразу, не дожидаясь остальных архивов
         renderTabs();
@@ -1529,7 +1638,10 @@
     }
 
     setProgress(100);
-    log(`Готово: обработано архивов — ${archiveReports.length}`, 'ok');
+    log(`Готово: обработано архивов — ${archiveReports.length}${rejectedFiles.length ? `, отклонено — ${rejectedFiles.length}` : ''}`, 'ok');
+    if (rejectedFiles.length) {
+      log(`Отклонённые файлы (не выгрузки платёжных документов): ${rejectedFiles.join(', ')}`, 'err');
+    }
   }
 
   function renderTabs() {
@@ -1598,6 +1710,7 @@
       for (const d of rep.details) {
         if (d.type === 'PDF' && d.pages) {
           const p = d.pages;
+          const isDebt = (d.archiveType || p.archiveType) === 'debt';
           const total = p.total;
           const qr1 = p.qr1Pages.length;
           const qr2 = p.qr2Pages.length;
@@ -1606,11 +1719,15 @@
           const empty = p.emptyPages.length;
           const errors = p.errorPages.length;
 
-          // (Текущие − долг) + долг + объединённые + без QR + пустые + ошибки
-          const sum = (qr1 - debt) + debt + qr2 + qr0 + empty + errors;
+          // Обычный архив: (Текущие − долг) + долг + объединённые + без QR + пустые + ошибки
+          // Долговой архив: долговые (QR есть) + без QR + пустые + ошибки
+          const sum = isDebt
+            ? debt + qr0 + empty + errors
+            : (qr1 - debt) + debt + qr2 + qr0 + empty + errors;
 
           const classified = new Set([
-            ...p.qr1Pages, ...p.qr2Pages, ...p.qr0Pages, ...p.emptyPages, ...p.errorPages
+            ...p.qr1Pages, ...p.qr2Pages, ...p.qr0Pages, ...p.emptyPages, ...p.errorPages,
+            ...(p.qrPresentPages || [])
           ]);
           const missing = [];
           for (let i = 1; i <= total; i++) {
@@ -1622,10 +1739,10 @@
             rep.okrug, rep.rayon, rep.taskId, rep.archive, d.name, 'PDF',
             d.streets ?? '', d.houses ?? '',
             total,
-            qr1,
+            isDebt ? '' : qr1,
             debt,
-            qr1 - debt,
-            qr2,
+            isDebt ? '' : (qr1 - debt),
+            isDebt ? '' : qr2,
             qr0,
             empty,
             sum,
