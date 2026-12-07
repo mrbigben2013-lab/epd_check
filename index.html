@@ -78,8 +78,26 @@
       gap: 12px;
     }
     .status-info { flex: 1; min-width: 240px; }
-    .status-text { font-size: 14px; font-weight: 600; }
-    .status-sub { font-size: 12px; color: var(--muted); }
+    .console {
+      background: #0f172a;
+      color: #7dd3fc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      padding: 10px 12px;
+      border-radius: 8px;
+      height: 148px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .console::-webkit-scrollbar { width: 8px; }
+    .console::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    .log-line { display: block; }
+    .log-time { color: #64748b; margin-right: 6px; }
+    .log-ok { color: #86efac; }
+    .log-warn { color: #fcd34d; }
+    .log-err { color: #fca5a5; }
     .progress-track {
       width: 100%;
       height: 6px;
@@ -251,8 +269,7 @@
 
   <div class="status-bar">
     <div class="status-info">
-      <div class="status-text" id="statusText">Ожидание архивов... 0%</div>
-      <div class="status-sub" id="fileNameLabel">Файлы не выбраны</div>
+      <div class="console" id="logBox"><span class="log-line">Консоль готова. Перетащите архивы .ZIP / .RAR для анализа.</span></div>
       <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
     </div>
     <div class="actions">
@@ -304,6 +321,22 @@
 
     <div class="card">
       <div class="card-header">
+        <span class="card-title">Пустые листы</span>
+        <span class="card-pill">PDF</span>
+      </div>
+      <div class="card-value" id="valEmpty">0</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Без QR-кода</span>
+        <span class="card-pill">PDF</span>
+      </div>
+      <div class="card-value" id="valNoQr">0</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
         <span class="card-title">Улицы</span>
         <span class="card-pill">PDF</span>
       </div>
@@ -329,7 +362,7 @@
     <div class="card">
       <div class="card-header">
         <span class="card-title">Текущие</span>
-        <span class="card-pill">0 / 2</span>
+        <span class="card-pill">1 QR</span>
       </div>
       <div class="card-value" id="valCurrent">0</div>
     </div>
@@ -337,7 +370,7 @@
     <div class="card">
       <div class="card-header">
         <span class="card-title">Объединенные</span>
-        <span class="card-pill">1</span>
+        <span class="card-pill">2 QR</span>
       </div>
       <div class="card-value" id="valMerged">0</div>
     </div>
@@ -380,8 +413,7 @@
 <script>
   const dropzone = document.getElementById('dropzone');
   const fileInput = document.getElementById('fileInput');
-  const statusText = document.getElementById('statusText');
-  const fileNameLabel = document.getElementById('fileNameLabel');
+  const logBox = document.getElementById('logBox');
   const progressFill = document.getElementById('progressFill');
   const checkBanner = document.getElementById('checkBanner');
   const copyBtn = document.getElementById('copyBtn');
@@ -424,9 +456,24 @@
     }
   });
 
-  function setProgress(percent, text) {
+  function log(message, type = '') {
+    const line = document.createElement('div');
+    line.className = 'log-line' + (type ? ' log-' + type : '');
+    const time = document.createElement('span');
+    time.className = 'log-time';
+    time.textContent = new Date().toLocaleTimeString('ru-RU');
+    line.appendChild(time);
+    line.appendChild(document.createTextNode(message));
+    logBox.appendChild(line);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function clearLog() {
+    logBox.innerHTML = '';
+  }
+
+  function setProgress(percent) {
     progressFill.style.width = `${percent}%`;
-    statusText.textContent = `${text} ${percent}%`;
   }
 
   // Справочник: первые 3 цифры наименования архива -> [Округ, Район]
@@ -643,6 +690,73 @@
     return { streets, houses };
   }
 
+  // Анализ страницы ЕПД по геометрии изображений (QR-коды) и тексту.
+  // Возвращает: 'empty' — пустой лист, 'qr1' — 1 QR (текущий ЕПД),
+  // 'qr2' — 2 QR (объединённый ЕПД), 'qr0' — страница без QR-кода.
+  async function analyzeEpdPageFast(page) {
+    const [opList, textContent] = await Promise.all([
+      page.getOperatorList(),
+      page.getTextContent()
+    ]);
+
+    const textStr = textContent.items.map(it => it.str).join(' ').trim();
+    const OPS = pdfjsLib.OPS;
+
+    let vectorOpsCount = 0;
+    let allImagesCount = 0;
+    const qrCandidates = [];
+
+    let curTransform = new Array(1, 0, 0, 1, 0, 0);
+    const transformStack = [];
+
+    for (let i = 0; i < opList.fnArray.length; i++) {
+      const fn = opList.fnArray[i];
+      const args = opList.argsArray[i];
+
+      if (fn === OPS.save) {
+        transformStack.push([...curTransform]);
+      } else if (fn === OPS.restore) {
+        if (transformStack.length > 0) curTransform = transformStack.pop();
+      } else if (fn === OPS.transform) {
+        curTransform = args;
+      } else if (
+        fn === OPS.paintImageXObject ||
+        fn === OPS.paintInlineImageXObject ||
+        fn === OPS.paintImageMaskXObject
+      ) {
+        allImagesCount++;
+        const w = Math.abs(curTransform[0]);
+        const h = Math.abs(curTransform[3]);
+        const x = curTransform[4];
+        const y = curTransform[5];
+
+        const ratio = h > 0 ? w / h : 0;
+        if (ratio >= 0.85 && ratio <= 1.15 && w >= 45 && w <= 140) {
+          if (!qrCandidates.some(pt => Math.hypot(pt.x - x, pt.y - y) < 15)) {
+            qrCandidates.push({ x, y, w, h });
+          }
+        }
+      } else if (fn === OPS.stroke || fn === OPS.fill || fn === OPS.eoFill) {
+        vectorOpsCount++;
+      }
+    }
+
+    if (textStr.length === 0 && allImagesCount === 0 && vectorOpsCount <= 2) {
+      return 'empty';
+    }
+
+    if (qrCandidates.length === 1) return 'qr1';
+    if (qrCandidates.length >= 2) return 'qr2';
+
+    const hasPaymentBlock = /ИЗВЕЩЕНИЕ/i.test(textStr) || /КОД\s+ПЛАТЕЛЬЩИКА/i.test(textStr) || /двумерный\s+штрих/i.test(textStr);
+    if (hasPaymentBlock) {
+      const hasTwoQrText = /Сумма\s+задолженности/i.test(textStr) && /с\s+учетом\s+задолженности/i.test(textStr);
+      return hasTwoQrText ? 'qr2' : 'qr1';
+    }
+
+    return 'qr0';
+  }
+
   async function extractRarFiles(arrayBuffer) {
     if (!window.__createRarExtractor) {
       throw new Error('Модуль распаковки RAR ещё загружается. Подождите пару секунд и повторите.');
@@ -666,11 +780,12 @@
     return result;
   }
 
-  async function processSingleArchive(file) {
+  async function processSingleArchive(file, fileIndex = 0, totalFiles = 1) {
     const ext = file.name.split('.').pop().toLowerCase();
     let extractedFiles = [];
 
     if (ext === 'zip') {
+      log(`Распаковка ZIP: ${file.name}...`);
       const zip = await JSZip.loadAsync(file);
       const entries = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
       for (const entry of entries) {
@@ -678,18 +793,24 @@
         extractedFiles.push({ name: entry.name, buffer: buf });
       }
     } else if (ext === 'rar') {
+      log(`Распаковка RAR: ${file.name}...`);
       const buf = await file.arrayBuffer();
       extractedFiles = await extractRarFiles(buf);
     }
+
+    const pdfItems = extractedFiles.filter(i => i.name.toLowerCase().endsWith('.pdf'));
+    const xlsItems = extractedFiles.filter(i => /\.(xlsx|xls|csv)$/i.test(i.name));
+    log(`«${file.name}»: файлов ${extractedFiles.length} — PDF: ${pdfItems.length}, Excel: ${xlsItems.length}, прочих: ${extractedFiles.length - pdfItems.length - xlsItems.length}`);
 
     let pdfFilesCount = 0;
     let totalPdfPages = 0;
     let totalStreets = 0;
     let totalHouses = 0;
+    let totalQr1 = 0, totalQr2 = 0, totalQr0 = 0, totalEmpty = 0;
 
     let totalXlsRows = 0;
-    let countCurrent = 0;
-    let countMerged = 0;
+    let xlsCurrent = 0;
+    let xlsMerged = 0;
     let countDebt = 0;
     const details = [];
 
@@ -698,21 +819,67 @@
 
       if (lowerName.endsWith('.pdf')) {
         pdfFilesCount++;
+        log(`PDF «${item.name}»: открытие документа...`);
         const pdf = await pdfjsLib.getDocument({ data: item.buffer }).promise;
         const pages = pdf.numPages;
         const { streets, houses } = await countPdfStructure(pdf);
+        log(`PDF «${item.name}»: страниц ${pages}, улиц ${streets}, домов ${houses}`);
+
+        let qr1 = 0, qr2 = 0, qr0 = 0, empty = 0;
+        const empPages = [], qr0Pages = [];
+
+        const batchSize = 15;
+        for (let start = 1; start <= pages; start += batchSize) {
+          const end = Math.min(start + batchSize - 1, pages);
+          const tasks = [];
+          for (let p = start; p <= end; p++) {
+            tasks.push(
+              pdf.getPage(p).then(async page => {
+                let res = 'qr0';
+                try {
+                  res = await analyzeEpdPageFast(page);
+                } catch (pageErr) {
+                  log(`  Не удалось проанализировать стр. ${p} «${item.name}»: ${pageErr.message}`, 'err');
+                }
+                page.cleanup();
+                return { p, res };
+              }).catch(err => {
+                log(`  Ошибка чтения стр. ${p} «${item.name}»: ${err.message}`, 'err');
+                return { p, res: 'qr0' };
+              })
+            );
+          }
+          const results = await Promise.all(tasks);
+          for (const { p, res } of results) {
+            if (res === 'empty') { empty++; empPages.push(p); }
+            else if (res === 'qr1') qr1++;
+            else if (res === 'qr2') qr2++;
+            else { qr0++; qr0Pages.push(p); }
+          }
+          setProgress(Math.round(((fileIndex + end / pages) / totalFiles) * 100));
+          log(`  Анализ страниц ${end}/${pages}: 1 QR — ${qr1}, 2 QR — ${qr2}, без QR — ${qr0}, пустых — ${empty}`);
+        }
+        await pdf.destroy();
 
         totalPdfPages += pages;
         totalStreets += streets;
         totalHouses += houses;
+        totalQr1 += qr1;
+        totalQr2 += qr2;
+        totalQr0 += qr0;
+        totalEmpty += empty;
+
+        if (empPages.length) log(`  Пустые листы «${item.name}»: стр. ${empPages.join(', ')}`, 'warn');
+        if (qr0Pages.length) log(`  Без QR-кода «${item.name}»: стр. ${qr0Pages.join(', ')}`, 'warn');
 
         details.push({
           name: item.name,
           type: 'PDF',
           count: pages,
-          info: `Улиц: ${streets} | Домов: ${houses}`
+          info: `Улиц: ${streets} | Домов: ${houses} | 1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty}`
         });
       } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
+        log(`Excel «${item.name}»: чтение реестра для сверки...`);
         const workbook = XLSX.read(item.buffer, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[firstSheetName];
@@ -742,15 +909,17 @@
         }
 
         totalXlsRows += fileRows;
-        countCurrent += fCurr;
-        countMerged += fMerg;
+        xlsCurrent += fCurr;
+        xlsMerged += fMerg;
         countDebt += fDebt;
+
+        log(`Excel «${item.name}» (справочно): строк ${fileRows} — текущие ${fCurr}, объединённые ${fMerg}, долг > года ${fDebt}`);
 
         details.push({
           name: item.name,
           type: 'XLS',
           count: fileRows,
-          info: `Текущие: ${fCurr} | Объед.: ${fMerg} | Долг > года: ${fDebt}`
+          info: `Реестр (сверка): строк ${fileRows} | Текущие: ${fCurr} | Объед.: ${fMerg} | Долг > года: ${fDebt}`
         });
       }
     }
@@ -770,9 +939,18 @@
       totalPdfPages,
       totalStreets,
       totalHouses,
+      totalQr1,
+      totalQr2,
+      totalQr0,
+      totalEmpty,
       totalXlsRows,
-      countCurrent,
-      countMerged,
+      xlsCurrent,
+      xlsMerged,
+      // Текущие/объединённые считаются по PDF: 1 QR — текущий, 2 QR — объединённый
+      countCurrent: totalQr1,
+      countMerged: totalQr2,
+      // Итого ЕПД — все страницы PDF, кроме пустых листов
+      totalEpd: totalPdfPages - totalEmpty,
       countDebt,
       details
     };
@@ -789,6 +967,8 @@
 
     document.getElementById('valPdfFiles').textContent = rep.pdfFilesCount;
     document.getElementById('valPdfPages').textContent = rep.totalPdfPages;
+    document.getElementById('valEmpty').textContent = rep.totalEmpty;
+    document.getElementById('valNoQr').textContent = rep.totalQr0;
     document.getElementById('valStreets').textContent = rep.totalStreets;
     document.getElementById('valHouses').textContent = rep.totalHouses;
     document.getElementById('valXlsRows').textContent = rep.totalXlsRows;
@@ -814,12 +994,16 @@
     `).join('');
 
     const areaInfo = rep.okrug ? `[${rep.okrug} / ${rep.rayon}] ` : '';
-    if (rep.totalPdfPages === rep.totalXlsRows && rep.totalPdfPages > 0) {
+    const qrInfo = `1 QR: ${rep.totalQr1} | 2 QR: ${rep.totalQr2} | Без QR: ${rep.totalQr0} | Пустых: ${rep.totalEmpty}`;
+    if (rep.totalXlsRows === 0) {
+      checkBanner.className = 'check-banner';
+      checkBanner.textContent = `${areaInfo}[ID ${rep.taskId}] Реестр Excel не найден — сверка недоступна | ${qrInfo} | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
+    } else if (rep.totalEpd === rep.totalXlsRows) {
       checkBanner.className = 'check-banner ok';
-      checkBanner.textContent = `${areaInfo}[ID ${rep.taskId}] ✓ Сверка сошлась: страниц PDF (${rep.totalPdfPages}) = строк в реестре (${rep.totalXlsRows}) | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
+      checkBanner.textContent = `${areaInfo}[ID ${rep.taskId}] ✓ Сверка сошлась: ЕПД по PDF (${rep.totalEpd}) = строк в реестре (${rep.totalXlsRows}) | ${qrInfo} | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
     } else {
       checkBanner.className = 'check-banner err';
-      checkBanner.textContent = `${areaInfo}[ID ${rep.taskId}] ⚠ Расхождение: страниц PDF (${rep.totalPdfPages}) ≠ строк в реестре (${rep.totalXlsRows}) | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
+      checkBanner.textContent = `${areaInfo}[ID ${rep.taskId}] ⚠ Расхождение: ЕПД по PDF (${rep.totalEpd}) ≠ строк в реестре (${rep.totalXlsRows}) | ${qrInfo} | Улиц: ${rep.totalStreets} | Домов: ${rep.totalHouses}`;
     }
   }
 
@@ -837,9 +1021,9 @@
       return;
     }
 
-    fileNameLabel.textContent = validFiles.length === 1
-      ? validFiles[0].name
-      : `Выбрано архивов: ${validFiles.length}`;
+    clearLog();
+    log(`Выбрано архивов: ${validFiles.length}`);
+    validFiles.forEach(f => log(`  • ${f.name} (${(f.size / 1024 / 1024).toFixed(2)} МБ)`));
 
     copyBtn.disabled = true;
     downloadCurrentBtn.disabled = true;
@@ -848,18 +1032,21 @@
     tabsBar.style.display = 'none';
     tabsContainer.innerHTML = '';
     archiveReports = [];
+    setProgress(0);
 
     try {
       for (let i = 0; i < validFiles.length; i++) {
         const f = validFiles[i];
-        const pct = Math.round(((i) / validFiles.length) * 90) + 5;
-        setProgress(pct, `Обработка (${i + 1} из ${validFiles.length}): ${f.name}...`);
-        const report = await processSingleArchive(f);
+        log(`=== Архив ${i + 1} из ${validFiles.length}: ${f.name} ===`);
+        setProgress(Math.round((i / validFiles.length) * 100));
+        const report = await processSingleArchive(f, i, validFiles.length);
         archiveReports.push(report);
+        log(`Итог «${f.name}»: PDF ${report.pdfFilesCount}, страниц ${report.totalPdfPages} (пустых ${report.totalEmpty}), 1 QR ${report.totalQr1}, 2 QR ${report.totalQr2}, без QR ${report.totalQr0}, реестр ${report.totalXlsRows} стр.`, 'ok');
       }
     } catch (err) {
       console.error(err);
-      setProgress(0, 'Ошибка обработки архивов');
+      log(`Ошибка обработки: ${err.message}`, 'err');
+      setProgress(0);
       alert('Ошибка: ' + err.message);
       return;
     }
@@ -879,7 +1066,8 @@
 
     renderActiveReport(0);
 
-    setProgress(100, `Готово (обработано архивов: ${archiveReports.length})`);
+    setProgress(100);
+    log(`Готово: обработано архивов — ${archiveReports.length}`, 'ok');
     copyBtn.disabled = false;
     downloadCurrentBtn.disabled = false;
     downloadDebtBtn.disabled = false;
@@ -907,7 +1095,7 @@
       s.totalHouses,
       s.countCurrent,
       s.countMerged,
-      s.totalXlsRows,
+      s.totalEpd,
       ''
     ].join('\t'));
 
@@ -942,7 +1130,7 @@
         s.totalHouses,
         s.countCurrent,
         s.countMerged,
-        s.totalXlsRows,
+        s.totalEpd,
         ''
       ])
     ];
