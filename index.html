@@ -6,7 +6,18 @@
   <title>Сверка архива: PDF и Реестр Excel</title>
   <script defer src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-  <script defer src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- xlsx-js-style: форк SheetJS с поддержкой стилей ячеек (заливка, перенос текста) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <script>
+    // Резервный вариант, если CDN со стилями недоступен: обычный SheetJS
+    window.addEventListener('load', () => {
+      if (!window.XLSX) {
+        const fallback = document.createElement('script');
+        fallback.src = 'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js';
+        document.head.appendChild(fallback);
+      }
+    });
+  </script>
   <style>
     :root {
       --bg: #f8fafc;
@@ -1556,10 +1567,8 @@
     setTimeout(() => (copyBtn.textContent = orig), 2000);
   });
 
-  // Детализация для выгрузки: страницы по категориям, проверка соответствия
-  // и списки страниц без QR / пустых / с задолженностью / с ошибками.
-  function buildDetailsRows(reports) {
-    const header = [
+  function detailsHeader() {
+    return [
       'Округ', 'Район', 'ID задания', 'Архив', 'Файл', 'Тип',
       'Улицы', 'Дома',
       'Страниц всего',
@@ -1577,6 +1586,12 @@
       'Страницы с ошибками',
       'Несоответствия (страницы)'
     ];
+  }
+
+  // Детализация для выгрузки: страницы по категориям, проверка соответствия
+  // и списки страниц без QR / пустых / с задолженностью / с ошибками.
+  function buildDetailsRows(reports) {
+    const header = detailsHeader();
     const rows = [header];
 
     for (const rep of reports) {
@@ -1636,6 +1651,70 @@
     return rows;
   }
 
+  // Индексы колонок листа «Детализация» (вычисляются из заголовка)
+  const DETAILS_CHECK_COL = detailsHeader().indexOf('Проверка');
+  const DETAILS_DEBT_COL = detailsHeader().indexOf('Страницы с задолженностью > года');
+
+  // Автоширина колонок + перенос текста во всех ячейках листа.
+  // options.noWrapCols — колонки без переноса и без автоширины (фиксированная ширина).
+  // options.checkCol — колонка проверки: зелёная заливка для «ОК», красная при расхождении.
+  function applySheetStyles(ws, aoa, options = {}) {
+    if (!aoa || !aoa.length) return;
+    const noWrap = new Set(options.noWrapCols || []);
+    const colCount = aoa.reduce((max, row) => Math.max(max, (row || []).length), 0);
+
+    const widths = [];
+    for (let c = 0; c < colCount; c++) {
+      if (noWrap.has(c)) {
+        widths.push({ wch: 18 });
+        continue;
+      }
+      let maxLen = 8;
+      for (const row of aoa) {
+        const text = row && row[c] != null ? String(row[c]) : '';
+        const longest = text.split('\n').reduce((m, part) => Math.max(m, part.length), 0);
+        maxLen = Math.max(maxLen, Math.min(longest, 60));
+      }
+      widths.push({ wch: Math.min(maxLen + 2, 62) });
+    }
+    ws['!cols'] = widths;
+
+    if (!XLSX.utils.decode_range || !ws['!ref']) return;
+    const range = XLSX.utils.decode_range(ws['!ref']);
+
+    for (let r = range.s.r; r <= range.e.r; r++) {
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const cell = ws[XLSX.utils.encode_cell({ r, c })];
+        if (!cell) continue;
+        const wrapText = !noWrap.has(c);
+        if (r === 0) {
+          cell.s = {
+            font: { bold: true },
+            fill: { patternType: 'solid', fgColor: { rgb: 'F1F5F9' } },
+            alignment: { wrapText, vertical: 'center', horizontal: 'center' },
+            border: { bottom: { style: 'thin', color: { rgb: 'CBD5E1' } } }
+          };
+        } else {
+          cell.s = { alignment: { wrapText, vertical: 'top' } };
+        }
+      }
+    }
+
+    if (options.checkCol != null) {
+      const c = options.checkCol;
+      for (let r = range.s.r + 1; r <= range.e.r; r++) {
+        const cell = ws[XLSX.utils.encode_cell({ r, c })];
+        if (!cell || cell.v == null || String(cell.v).trim() === '') continue;
+        const ok = String(cell.v).trim() === 'ОК';
+        cell.s = {
+          alignment: { wrapText: true, vertical: 'top', horizontal: 'center' },
+          fill: { patternType: 'solid', fgColor: { rgb: ok ? 'C6EFCE' : 'FFC7CE' } },
+          font: { bold: !ok, color: { rgb: ok ? '006100' : '9C0006' } }
+        };
+      }
+    }
+  }
+
   // Выгрузка: Текущие/объединенные (Округ, Район первыми, затем прежние столбцы)
   downloadCurrentBtn.addEventListener('click', () => {
     if (!archiveReports.length) return;
@@ -1667,11 +1746,13 @@
     ];
     const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
     wsSummary['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
+    applySheetStyles(wsSummary, summaryData);
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Текущие и объединенные');
 
     const detailsData = buildDetailsRows(archiveReports);
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
     wsDetails['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
+    applySheetStyles(wsDetails, detailsData, { checkCol: DETAILS_CHECK_COL, noWrapCols: [DETAILS_DEBT_COL] });
     XLSX.utils.book_append_sheet(wb, wsDetails, 'Детализация');
 
     const fileLabel = archiveReports.length === 1 ? archiveReports[0].taskId : `пакет_${archiveReports.length}_арх`;
@@ -1703,11 +1784,13 @@
     ];
     const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
     wsSummary['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
+    applySheetStyles(wsSummary, summaryData);
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Долговые');
 
     const detailsData = buildDetailsRows(archiveReports);
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
     wsDetails['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
+    applySheetStyles(wsDetails, detailsData, { checkCol: DETAILS_CHECK_COL, noWrapCols: [DETAILS_DEBT_COL] });
     XLSX.utils.book_append_sheet(wb, wsDetails, 'Детализация');
 
     const fileLabel = archiveReports.length === 1 ? archiveReports[0].taskId : `пакет_${archiveReports.length}_арх`;
