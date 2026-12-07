@@ -520,8 +520,10 @@
           <tr>
             <th>Файл</th>
             <th>Тип</th>
+            <th>Улицы</th>
+            <th>Дома</th>
             <th>Страниц / Строк</th>
-            <th>Улицы / Дома (1-й ур.) / Детали</th>
+            <th>Детали</th>
           </tr>
         </thead>
         <tbody id="detailsBody"></tbody>
@@ -959,6 +961,111 @@
     return { kind: 'qr0', debt: false };
   }
 
+  // Опции открытия PDF, ускоряющие анализ: без FontFace, без авто-подгрузки,
+  // без разбора аннотаций и с отключёнными предупреждениями.
+  const PDF_OPEN_OPTIONS = {
+    disableFontFace: true,
+    useSystemFonts: false,
+    disableAutoFetch: true,
+    disableStream: true,
+    annotationMode: 0, // AnnotationMode.DISABLE
+    verbosity: 0
+  };
+
+  function toArrayBuffer(data) {
+    if (data instanceof ArrayBuffer) return data;
+    if (ArrayBuffer.isView(data)) {
+      return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+    }
+    return data;
+  }
+
+  // Сколько параллельных воркеров pdf.js запускать для документа
+  function pdfWorkerCount(numPages, byteLength) {
+    const hw = navigator.hardwareConcurrency || 4;
+    let n = Math.min(6, Math.max(1, hw - 1));
+    if (numPages < 24) n = 1;
+    else if (numPages < 60) n = Math.min(n, 2);
+    if (byteLength > 150 * 1024 * 1024) n = Math.min(n, 2);
+    return n;
+  }
+
+  // Параллельный анализ страниц: диапазоны страниц раздаются отдельным
+  // воркерам pdf.js. mainPdf — уже открытый документ для первого диапазона.
+  async function analyzePdfPages(mainPdf, numPages, workers, rawBuffer, hooks = {}) {
+    const result = {
+      qr1Pages: [],
+      qr2Pages: [],
+      qr0Pages: [],
+      emptyPages: [],
+      debtPages: [],
+      errorPages: []
+    };
+    const ranges = [];
+    const per = Math.ceil(numPages / workers);
+    for (let s = 1; s <= numPages; s += per) {
+      ranges.push([s, Math.min(s + per - 1, numPages)]);
+    }
+
+    let done = 0;
+    const batchSize = 10;
+
+    await Promise.all(ranges.map(async ([start, end], idx) => {
+      let pdf = mainPdf;
+      let ownDoc = false;
+      if (idx > 0) {
+        const data = new Uint8Array(rawBuffer.slice(0));
+        pdf = await pdfjsLib.getDocument({ data, ...PDF_OPEN_OPTIONS }).promise;
+        ownDoc = true;
+      }
+      try {
+        for (let p = start; p <= end; p += batchSize) {
+          const last = Math.min(p + batchSize - 1, end);
+          const tasks = [];
+          for (let q = p; q <= last; q++) {
+            tasks.push(
+              pdf.getPage(q).then(async page => {
+                let res = { kind: 'error', debt: false };
+                try {
+                  res = await analyzeEpdPageFast(page);
+                } catch (pageErr) {
+                  if (hooks.onPageError) hooks.onPageError(q, pageErr);
+                }
+                page.cleanup();
+                return { q, res };
+              }).catch(err => {
+                if (hooks.onPageError) hooks.onPageError(q, err);
+                return { q, res: { kind: 'error', debt: false } };
+              })
+            );
+          }
+          const out = await Promise.all(tasks);
+          for (const { q, res } of out) {
+            done++;
+            if (res.kind === 'qr1') {
+              result.qr1Pages.push(q);
+              if (res.debt) result.debtPages.push(q);
+            } else if (res.kind === 'qr2') {
+              result.qr2Pages.push(q);
+            } else if (res.kind === 'empty') {
+              result.emptyPages.push(q);
+            } else if (res.kind === 'qr0') {
+              result.qr0Pages.push(q);
+            } else {
+              result.errorPages.push(q);
+            }
+          }
+          if (hooks.onProgress) hooks.onProgress(done, numPages);
+        }
+      } finally {
+        if (ownDoc) await pdf.destroy();
+      }
+    }));
+
+    Object.values(result).forEach(list => list.sort((a, b) => a - b));
+    return result;
+  }
+
   async function extractRarFiles(arrayBuffer) {
     if (!window.__createRarExtractor) {
       throw new Error('Модуль распаковки RAR ещё загружается. Подождите пару секунд и повторите.');
@@ -1022,49 +1129,42 @@
       if (lowerName.endsWith('.pdf')) {
         pdfFilesCount++;
         log(`PDF «${item.name}» (архив «${file.name}»): открытие документа...`);
-        const pdf = await pdfjsLib.getDocument({ data: item.buffer }).promise;
+        const rawBuffer = toArrayBuffer(item.buffer);
+        const mainData = new Uint8Array(rawBuffer.slice(0));
+        const pdf = await pdfjsLib.getDocument({ data: mainData, ...PDF_OPEN_OPTIONS }).promise;
         const pages = pdf.numPages;
         const { streets, houses } = await countPdfStructure(pdf);
-        log(`PDF «${item.name}» (архив «${file.name}»): страниц ${pages}, улиц ${streets}, домов ${houses}`);
+        const workers = pdfWorkerCount(pages, rawBuffer.byteLength);
+        log(`PDF «${item.name}» (архив «${file.name}»): страниц ${pages}, улиц ${streets}, домов ${houses}, потоков ${workers}`);
 
-        let qr1 = 0, qr2 = 0, qr0 = 0, empty = 0, debtPagesCount = 0;
-        const empPages = [], qr0Pages = [], qr1Pages = [], qr2Pages = [], debtPages = [];
-
-        const batchSize = 15;
-        for (let start = 1; start <= pages; start += batchSize) {
-          const end = Math.min(start + batchSize - 1, pages);
-          const tasks = [];
-          for (let p = start; p <= end; p++) {
-            tasks.push(
-              pdf.getPage(p).then(async page => {
-                let res = { kind: 'qr0', debt: false };
-                try {
-                  res = await analyzeEpdPageFast(page);
-                } catch (pageErr) {
-                  log(`  Не удалось проанализировать стр. ${p} «${item.name}» (архив «${file.name}»): ${pageErr.message}`, 'err');
-                }
-                page.cleanup();
-                return { p, res };
-              }).catch(err => {
-                log(`  Ошибка чтения стр. ${p} «${item.name}» (архив «${file.name}»): ${err.message}`, 'err');
-                return { p, res: { kind: 'qr0', debt: false } };
-              })
-            );
-          }
-          const results = await Promise.all(tasks);
-          for (const { p, res } of results) {
-            if (res.kind === 'empty') { empty++; empPages.push(p); }
-            else if (res.kind === 'qr1') {
-              qr1++; qr1Pages.push(p);
-              if (res.debt) { debtPagesCount++; debtPages.push(p); }
+        const startedAt = performance.now();
+        const pagesInfo = await analyzePdfPages(pdf, pages, workers, rawBuffer, {
+          onProgress: (donePages, totalPages) => {
+            setProgress(Math.round(((fileIndex + donePages / totalPages) / totalFiles) * 100));
+            if (donePages % 100 === 0 || donePages === totalPages) {
+              log(`  Анализ «${item.name}» (архив «${file.name}»): ${donePages}/${totalPages} стр.`);
             }
-            else if (res.kind === 'qr2') { qr2++; qr2Pages.push(p); }
-            else { qr0++; qr0Pages.push(p); }
+          },
+          onPageError: (p, err) => {
+            log(`  Не удалось проанализировать стр. ${p} «${item.name}» (архив «${file.name}»): ${err.message}`, 'err');
           }
-          setProgress(Math.round(((fileIndex + end / pages) / totalFiles) * 100));
-          log(`  Анализ «${item.name}» (архив «${file.name}»), стр. ${end}/${pages}: 1 QR — ${qr1}, 2 QR — ${qr2}, без QR — ${qr0}, пустых — ${empty}, долг — ${debtPagesCount}`);
-        }
+        });
         await pdf.destroy();
+
+        const qr1Pages = pagesInfo.qr1Pages;
+        const qr2Pages = pagesInfo.qr2Pages;
+        const qr0Pages = pagesInfo.qr0Pages;
+        const empPages = pagesInfo.emptyPages;
+        const debtPages = pagesInfo.debtPages;
+        const errorPages = pagesInfo.errorPages;
+        const qr1 = qr1Pages.length;
+        const qr2 = qr2Pages.length;
+        const qr0 = qr0Pages.length;
+        const empty = empPages.length;
+        const debtPagesCount = debtPages.length;
+
+        const elapsedSec = Math.max(0.001, (performance.now() - startedAt) / 1000);
+        log(`  Готово «${item.name}»: ${pages} стр. за ${elapsedSec.toFixed(1)} с (${(pages / elapsedSec).toFixed(1)} стр/с, потоков ${workers})`, 'ok');
 
         totalPdfPages += pages;
         totalStreets += streets;
@@ -1078,19 +1178,23 @@
         if (empPages.length) log(`  Пустые листы «${item.name}» (архив «${file.name}»): стр. ${empPages.join(', ')}`, 'warn');
         if (qr0Pages.length) log(`  Без QR-кода «${item.name}» (архив «${file.name}»): стр. ${qr0Pages.join(', ')}`, 'warn');
         if (debtPages.length) log(`  Задолженность > года «${item.name}» (архив «${file.name}»): стр. ${debtPages.join(', ')}`, 'warn');
+        if (errorPages.length) log(`  Ошибки чтения «${item.name}» (архив «${file.name}»): стр. ${errorPages.join(', ')}`, 'err');
 
         details.push({
           name: item.name,
           type: 'PDF',
           count: pages,
-          info: `Улиц: ${streets} | Домов: ${houses} | 1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty} | Долг: ${debtPagesCount}`,
+          streets,
+          houses,
+          info: `1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty} | Долг: ${debtPagesCount}`,
           pages: {
             total: pages,
             qr1Pages,
             qr2Pages,
             qr0Pages,
             emptyPages: empPages,
-            debtPages
+            debtPages,
+            errorPages
           }
         });
       } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
@@ -1257,6 +1361,8 @@
       <tr${clickable}>
         <td>${d.name}${hint}</td>
         <td><span class="type-badge ${d.type === 'PDF' ? 'type-pdf' : 'type-xls'}">${d.type}</span></td>
+        <td>${d.streets ?? '—'}</td>
+        <td>${d.houses ?? '—'}</td>
         <td><strong>${d.count}</strong></td>
         <td>${d.info}</td>
       </tr>`;
@@ -1294,6 +1400,9 @@
       { label: 'Без QR-кода', cls: 'qr0', dot: 'dot-qr0', list: p.qr0Pages },
       { label: 'Пустые листы', cls: 'empty', dot: 'dot-empty', list: p.emptyPages }
     ];
+    if (p.errorPages && p.errorPages.length) {
+      groups.push({ label: 'Ошибки чтения страницы', cls: 'qr0', dot: 'dot-qr0', list: p.errorPages });
+    }
     const groupsHtml = groups.map(g => `
       <div class="page-group">
         <div class="page-group-head">
@@ -1447,6 +1556,86 @@
     setTimeout(() => (copyBtn.textContent = orig), 2000);
   });
 
+  // Детализация для выгрузки: страницы по категориям, проверка соответствия
+  // и списки страниц без QR / пустых / с задолженностью / с ошибками.
+  function buildDetailsRows(reports) {
+    const header = [
+      'Округ', 'Район', 'ID задания', 'Архив', 'Файл', 'Тип',
+      'Улицы', 'Дома',
+      'Страниц всего',
+      'Текущие (1 QR), всего',
+      'из них с задолженностью > года',
+      'Текущие без задолженности',
+      'Объединённые (2 QR)',
+      'Без QR-кода',
+      'Пустые листы',
+      'Сумма категорий',
+      'Проверка',
+      'Страницы без QR-кода',
+      'Пустые страницы',
+      'Страницы с задолженностью > года',
+      'Страницы с ошибками',
+      'Несоответствия (страницы)'
+    ];
+    const rows = [header];
+
+    for (const rep of reports) {
+      for (const d of rep.details) {
+        if (d.type === 'PDF' && d.pages) {
+          const p = d.pages;
+          const total = p.total;
+          const qr1 = p.qr1Pages.length;
+          const qr2 = p.qr2Pages.length;
+          const debt = p.debtPages.length;
+          const qr0 = p.qr0Pages.length;
+          const empty = p.emptyPages.length;
+          const errors = p.errorPages.length;
+
+          // (Текущие − долг) + долг + объединённые + без QR + пустые + ошибки
+          const sum = (qr1 - debt) + debt + qr2 + qr0 + empty + errors;
+
+          const classified = new Set([
+            ...p.qr1Pages, ...p.qr2Pages, ...p.qr0Pages, ...p.emptyPages, ...p.errorPages
+          ]);
+          const missing = [];
+          for (let i = 1; i <= total; i++) {
+            if (!classified.has(i)) missing.push(i);
+          }
+          const ok = sum === total && missing.length === 0;
+
+          rows.push([
+            rep.okrug, rep.rayon, rep.taskId, rep.archive, d.name, 'PDF',
+            d.streets ?? '', d.houses ?? '',
+            total,
+            qr1,
+            debt,
+            qr1 - debt,
+            qr2,
+            qr0,
+            empty,
+            sum,
+            ok ? 'ОК' : `Расхождение: ${total - sum}`,
+            p.qr0Pages.join(', ') || '—',
+            p.emptyPages.join(', ') || '—',
+            p.debtPages.join(', ') || '—',
+            p.errorPages.join(', ') || '—',
+            missing.length ? `${missing.join(', ')} (${missing.length})` : 'нет'
+          ]);
+        } else {
+          rows.push([
+            rep.okrug, rep.rayon, rep.taskId, rep.archive, d.name, d.type,
+            '', '',
+            d.count,
+            '', '', '', '', '', '',
+            '', '',
+            '', '', '', '', ''
+          ]);
+        }
+      }
+    }
+    return rows;
+  }
+
   // Выгрузка: Текущие/объединенные (Округ, Район первыми, затем прежние столбцы)
   downloadCurrentBtn.addEventListener('click', () => {
     if (!archiveReports.length) return;
@@ -1480,12 +1669,7 @@
     wsSummary['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Текущие и объединенные');
 
-    const detailsData = [
-      ['Округ', 'Район', 'ID задания', 'Архив', 'Файл', 'Тип', 'Страниц / Строк', 'Детализация'],
-      ...archiveReports.flatMap(rep =>
-        rep.details.map(d => [rep.okrug, rep.rayon, rep.taskId, rep.archive, d.name, d.type, d.count, d.info])
-      )
-    ];
+    const detailsData = buildDetailsRows(archiveReports);
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
     wsDetails['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
     XLSX.utils.book_append_sheet(wb, wsDetails, 'Детализация');
@@ -1521,12 +1705,7 @@
     wsSummary['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Долговые');
 
-    const detailsData = [
-      ['Округ', 'Район', 'ID задания', 'Архив', 'Файл', 'Тип', 'Страниц / Строк', 'Детализация'],
-      ...archiveReports.flatMap(rep =>
-        rep.details.map(d => [rep.okrug, rep.rayon, rep.taskId, rep.archive, d.name, d.type, d.count, d.info])
-      )
-    ];
+    const detailsData = buildDetailsRows(archiveReports);
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
     wsDetails['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
     XLSX.utils.book_append_sheet(wb, wsDetails, 'Детализация');
