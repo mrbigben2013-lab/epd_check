@@ -679,18 +679,19 @@
   </header>
 
   <div class="dropzone" id="dropzone">
-    <div class="dropzone-title">Перетащите один или несколько архивов сюда или выберите файлы</div>
+    <div class="dropzone-title">Перетащите архивы или PDF-файлы сюда либо выберите файлы</div>
     <div class="subtitle">Файлы обрабатываются локально на вашем устройстве без отправки на сервер</div>
     <div class="dropzone-formats">
       <span class="fmt-tag">.ZIP</span>
       <span class="fmt-tag">.RAR</span>
+      <span class="fmt-tag">.PDF</span>
     </div>
-    <input type="file" id="fileInput" accept=".zip,.rar" multiple hidden />
+    <input type="file" id="fileInput" accept=".zip,.rar,.pdf" multiple hidden />
   </div>
 
   <div class="status-bar" id="statusBar">
     <div class="status-info">
-      <div class="console" id="logBox"><span class="log-line">Консоль готова. Перетащите архивы .ZIP / .RAR для анализа.</span></div>
+      <div class="console" id="logBox"><span class="log-line">Консоль готова. Перетащите архивы .ZIP / .RAR или PDF-файлы для анализа.</span></div>
       <div class="progress-block">
         <div class="progress-label">
           <span>Проверка приложенных тиражей ЕПД</span>
@@ -889,17 +890,18 @@
 
       <section class="help-sec">
         <h4>1. Назначение</h4>
-        <p>Система проверяет выгрузки платёжных документов (ЕПД) в архивах <b>.ZIP</b> и <b>.RAR</b>: считает страницы PDF по категориям, определяет улицы и дома, сравнивает количество ЕПД с реестром Excel. Всё выполняется локально в браузере — файлы никуда не отправляются.</p>
+        <p>Система проверяет выгрузки платёжных документов (ЕПД) в архивах <b>.ZIP</b> и <b>.RAR</b>, а также отдельные <b>PDF-файлы</b> без архива: считает страницы по категориям, определяет улицы и дома, сравнивает количество ЕПД с реестром Excel. Всё выполняется локально в браузере — файлы никуда не отправляются.</p>
       </section>
 
       <section class="help-sec">
-        <h4>2. Какие архивы принимаются</h4>
+        <h4>2. Какие файлы принимаются</h4>
         <p>Тип выгрузки определяется по имени архива:</p>
         <ul>
           <li><b>Текущие/объединённые</b> — есть маркер <code>_1_</code> или <code>TEKUSHCHIE</code>;</li>
           <li><b>Долговые</b> — есть маркер <code>_2_</code> или <code>DOLGOVYE</code>.</li>
         </ul>
         <p>Архивы без этих маркеров отклоняются с сообщением об ошибке.</p>
+        <p><b>Отдельные PDF-файлы</b> можно загружать без архива и с любым названием — маркеры в имени не нужны, ошибка не выдаётся. По таким файлам показываются только количество страниц, QR-коды (1 QR / 2 QR), листы без QR-кода, пустые листы и адреса (улицы и дома). Реестр для них не ищется, поэтому сверка и выгрузка Excel недоступны — данные доступны только для просмотра.</p>
       </section>
 
       <section class="help-sec">
@@ -980,6 +982,7 @@
           <li><b>Долговые (.xlsx)</b> — сводка и детализация по долговым архивам.</li>
         </ul>
         <p>В листе «Детализация» первая колонка — <b>«Проверка»</b> (ОК или расхождение), затем адреса, страницы по категориям и списки проблемных страниц.</p>
+        <p>Отдельные PDF-файлы вне архивов в выгрузки не попадают — по ним доступен только просмотр результатов на экране.</p>
       </section>
 
       <section class="help-sec">
@@ -1540,7 +1543,10 @@
   // Разбор графических операторов страницы: количество изображений/векторов
   // и кандидаты в QR-коды по геометрии. Вынесено отдельно, чтобы в долговом
   // режиме этот дорогой проход можно было не выполнять.
-  async function readPageGraphics(page) {
+  // maxCandidates > 0 — ранний выход, как только найдено столько QR-кандидатов.
+  // Результат от этого не меняется: при 2+ кандидатах страница в любом случае
+  // классифицируется как «2 QR», поэтому остаток потока читать не нужно.
+  async function readPageGraphics(page, maxCandidates = 0) {
     const opList = await page.getOperatorList();
     const OPS = pdfjsLib.OPS;
     const fns = opList.fnArray;
@@ -1550,34 +1556,47 @@
     let allImagesCount = 0;
     const qrCandidates = [];
 
-    let curTransform = new Array(1, 0, 0, 1, 0, 0);
-    const transformStack = [];
+    // Плоский стек трансформаций [a,b,c,d,e,f, a,b,c,d,e,f, ...]:
+    // без создания массива на каждый save
+    const stack = [];
+    let a = 1, b = 0, c = 0, d = 1, e = 0, f = 0;
 
     for (let i = 0; i < fns.length; i++) {
       const fn = fns[i];
-      const args = argsArr[i];
 
       if (fn === OPS.save) {
-        transformStack.push([...curTransform]);
+        stack.push(a, b, c, d, e, f);
       } else if (fn === OPS.restore) {
-        if (transformStack.length > 0) curTransform = transformStack.pop();
+        if (stack.length >= 6) {
+          f = stack.pop(); e = stack.pop(); d = stack.pop();
+          c = stack.pop(); b = stack.pop(); a = stack.pop();
+        }
       } else if (fn === OPS.transform) {
-        curTransform = args;
+        const t = argsArr[i];
+        a = t[0]; b = t[1]; c = t[2]; d = t[3]; e = t[4]; f = t[5];
       } else if (
         fn === OPS.paintImageXObject ||
         fn === OPS.paintInlineImageXObject ||
         fn === OPS.paintImageMaskXObject
       ) {
         allImagesCount++;
-        const w = Math.abs(curTransform[0]);
-        const h = Math.abs(curTransform[3]);
-        const x = curTransform[4];
-        const y = curTransform[5];
+        const w = Math.abs(a);
+        const h = Math.abs(d);
+        const x = e;
+        const y = f;
 
         const ratio = h > 0 ? w / h : 0;
         if (ratio >= 0.85 && ratio <= 1.15 && w >= 45 && w <= 140) {
-          if (!qrCandidates.some(pt => Math.hypot(pt.x - x, pt.y - y) < 15)) {
+          let dup = false;
+          for (let k = 0; k < qrCandidates.length; k++) {
+            const pt = qrCandidates[k];
+            const dx = pt.x - x, dy = pt.y - y;
+            if (dx * dx + dy * dy < 225) { dup = true; break; }
+          }
+          if (!dup) {
             qrCandidates.push({ x, y, w, h });
+            // Достаточно кандидатов для итоговой классификации
+            if (maxCandidates && qrCandidates.length >= maxCandidates) break;
           }
         }
       } else if (fn === OPS.stroke || fn === OPS.fill || fn === OPS.eoFill) {
@@ -1603,6 +1622,9 @@
   //       'qr0' — без QR-кода, 'qr' — есть QR (режим debt), 'none' — нет QR (режим debt),
   //       'error' — страницу не удалось прочитать.
   async function analyzeEpdPageFast(page, mode = 'payment', collectAddresses = false) {
+    // Режим 'bare' — одиночный PDF вне архива: нужны только QR-коды,
+    // страницы, адреса, пустые листы и листы без QR. Долг не определяется.
+    const isBare = mode === 'bare';
     // Долговой режим: платёжный блок в тексте уже гарантирует наличие QR-кода,
     // поэтому дорогой getOperatorList выполняется только если текста недостаточно.
     if (mode === 'debt') {
@@ -1617,16 +1639,18 @@
 
       if (hasPaymentBlock) return { kind: 'qr', debt: false, addresses };
 
-      const gfx = await readPageGraphics(page);
+      // Нужен только факт наличия QR — выходим из разбора сразу после первого
+      const gfx = await readPageGraphics(page, 1);
       if (textStr.length === 0 && gfx.allImagesCount === 0 && gfx.vectorOpsCount <= 2) {
         return { kind: 'empty', debt: false, addresses };
       }
       return { kind: gfx.qrCandidates.length > 0 ? 'qr' : 'none', debt: false, addresses };
     }
 
-    // Обычный режим: геометрия и текст читаются параллельно
+    // Обычный режим: геометрия и текст читаются параллельно.
+    // Двух QR-кандидатов достаточно — страница уже «2 QR», остаток не читаем.
     const [gfx, textContent] = await Promise.all([
-      readPageGraphics(page),
+      readPageGraphics(page, 2),
       page.getTextContent(TEXT_OPTS)
     ]);
 
@@ -1637,11 +1661,11 @@
     }
 
     // Строки нужны для долга (слово «задолженность») и для адресов (метка «АДРЕС»).
-    // Если в тексте нет ни того, ни другого — разбор строк пропускаем.
-    const needLines = /задолженност/i.test(textStr) || (collectAddresses && /АДРЕС/i.test(textStr));
+    // В режиме 'bare' долг не ищем — строки разбираются только ради адресов.
+    const needLines = (!isBare && /задолженност/i.test(textStr)) || (collectAddresses && /АДРЕС/i.test(textStr));
     const textInfo = needLines ? analyzePageText(textContent, collectAddresses) : null;
     const addresses = textInfo ? textInfo.addresses : [];
-    const debt = textInfo ? textInfo.debt : false;
+    const debt = isBare ? false : (textInfo ? textInfo.debt : false);
     const hasPaymentBlock = PAYMENT_BLOCK_RE.test(textStr);
     const qrCandidates = gfx.qrCandidates;
 
@@ -1713,7 +1737,7 @@
 
     let done = 0;
     // Больше страниц в батче — меньше простоев на ожидании промисов
-    const batchSize = 16;
+    const batchSize = 32;
 
     await Promise.all(ranges.map(async ([start, end], idx) => {
       let pdf = mainPdf;
@@ -1863,28 +1887,41 @@
   }
 
   async function processSingleArchive(file, fileIndex = 0, totalFiles = 1, hooks = {}) {
-    const archiveType = detectArchiveType(file.name);
+    const ext = file.name.split('.').pop().toLowerCase();
+    // PDF вне архива: название может быть любым, маркеры типа не обязательны.
+    // Для такого файла считаем только страницы, QR-коды, адреса, пустые листы.
+    const isBarePdf = ext === 'pdf';
+    const archiveType = isBarePdf ? 'payment' : detectArchiveType(file.name);
     if (!archiveType) {
       throw new Error('Файл не является выгрузкой платежных документов');
     }
-    const isDebtArchive = archiveType === 'debt';
+    const isDebtArchive = !isBarePdf && archiveType === 'debt';
 
     // Метаданные архива известны сразу — нужны для потоковой детализации
     const periodMeta = extractPeriod(file.name);
     const areaMeta = extractArea(file.name);
 
-    const ext = file.name.split('.').pop().toLowerCase();
     let extractedFiles = [];
 
-    if (ext === 'zip') {
+    if (isBarePdf) {
+      log(`PDF «${file.name}»: анализ без архива (реестр и выгрузка недоступны)...`);
+      extractedFiles = [{ name: file.name, buffer: await file.arrayBuffer() }];
+    } else if (ext === 'zip') {
       log(`Распаковка ZIP: ${file.name}...`);
       setProgress(0, `Распаковка ${file.name}…`);
       const zip = await JSZip.loadAsync(file);
-      const entries = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
-      for (const entry of entries) {
-        const buf = await entry.async('arraybuffer');
-        extractedFiles.push({ name: entry.name, buffer: buf });
+      // Распаковываем только то, что анализируем: прочие файлы в архиве
+      // (сканы, тексты, служебные) не тратят время и память.
+      const allEntries = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
+      const entries = allEntries.filter(f => /\.(pdf|xlsx|xls|csv)$/i.test(f.name));
+      if (allEntries.length > entries.length) {
+        log(`  пропущено посторонних файлов: ${allEntries.length - entries.length}`);
       }
+      const unpacked = await Promise.all(entries.map(async entry => ({
+        name: entry.name,
+        buffer: await entry.async('arraybuffer')
+      })));
+      extractedFiles = unpacked;
     } else if (ext === 'rar') {
       log(`Распаковка RAR: ${file.name}...`);
       setProgress(0, `Распаковка ${file.name}…`);
@@ -1926,7 +1963,7 @@
 
         const startedAt = performance.now();
         const pagesInfo = await analyzePdfPages(pdf, pages, workers, rawBuffer, {
-          mode: isDebtArchive ? 'debt' : 'payment',
+          mode: isBarePdf ? 'bare' : (isDebtArchive ? 'debt' : 'payment'),
           // Адреса разбираем только если в PDF нет разделов/подразделов
           collectAddresses: streets === 0 && houses === 0,
           onProgress: (donePages, totalPages) => {
@@ -2001,9 +2038,11 @@
           addressAuto,
           archiveType,
           info: (addressAuto ? 'Улицы/дома подсчитаны в автоматическом режиме | ' : '') +
-            (isDebtArchive
-              ? `QR есть: ${debtPagesCount} | Без QR: ${qr0} | Пустых: ${empty}`
-              : `1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty} | Долг: ${debtPagesCount}`),
+            (isBarePdf
+              ? `1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty}`
+              : isDebtArchive
+                ? `QR есть: ${debtPagesCount} | Без QR: ${qr0} | Пустых: ${empty}`
+                : `1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty} | Долг: ${debtPagesCount}`),
           pages: {
             total: pages,
             archiveType,
@@ -2101,6 +2140,8 @@
           });
         }
       }
+      // Освобождаем распакованный буфер сразу — меньше пик памяти на больших архивах
+      item.buffer = null;
     }
 
     const period = periodMeta;
@@ -2115,6 +2156,8 @@
       rayon: area.rayon,
       archive: file.name,
       archiveType,
+      // Одиночный PDF вне архива: только просмотр, без выгрузки и сверки с реестром
+      bare: isBarePdf,
       pdfFilesCount,
       totalPdfPages,
       totalStreets,
@@ -2187,13 +2230,17 @@
     agg.countMerged = agg.totalQr2;
     agg.autoAddress = agg.autoAddressFiles > 0;
     agg.archiveType = reports.length > 0 && reports.every(r => r.archiveType === 'debt') ? 'debt' : 'payment';
+    // Все загруженные файлы — одиночные PDF вне архивов: сводка только для просмотра
+    agg.bare = reports.length > 0 && reports.every(r => r.bare);
+    agg.bareArchives = reports.filter(r => r.bare).map(r => r.archive);
 
-    // Реестры есть не в каждом архиве: сверку считаем только там, где реестр найден
+    // Реестры есть не в каждом архиве: сверку считаем только там, где реестр найден.
+    // Одиночные PDF вне архивов в сверку не входят — у них нет реестра по определению.
     agg.registryArchives = reports
-      .filter(r => r.totalXlsRows > 0)
+      .filter(r => !r.bare && r.totalXlsRows > 0)
       .map(r => ({ archive: r.archive, taskId: r.taskId, epd: r.totalEpd, rows: r.totalXlsRows }));
     agg.noRegistryArchives = reports
-      .filter(r => !r.totalXlsRows)
+      .filter(r => !r.bare && !r.totalXlsRows)
       .map(r => ({ archive: r.archive, taskId: r.taskId }));
     agg.totalEpdChecked = agg.registryArchives.reduce((s, a) => s + a.epd, 0);
     agg.totalXlsChecked = agg.registryArchives.reduce((s, a) => s + a.rows, 0);
@@ -2251,7 +2298,9 @@
 
     detailsTitle.textContent = isSummary
       ? `Детализация по файлам (общая статистика — архивов: ${archiveReports.length})`
-      : `Детализация по файлам (ID ${rep.taskId} — ${rep.archive})`;
+      : (rep.bare
+        ? `Детализация по файлам (PDF вне архива — ${rep.archive})`
+        : `Детализация по файлам (ID ${rep.taskId} — ${rep.archive})`);
     filesCountLabel.textContent = `${rep.details.length} файлов`;
 
     detailsContext = [];
@@ -2290,6 +2339,11 @@
         : `текущих ${rep.countCurrent}, объединённых ${rep.countMerged}, всего ${total}`)
       + ` · улиц ${rep.totalStreets}, домов ${rep.totalHouses}`;
 
+    // Одиночные PDF в общей статистике: только просмотр, в сверку не входят
+    const bareLine = (!rep.bare && rep.bareArchives && rep.bareArchives.length)
+      ? `<br><span class="banner-note">PDF вне архива (только просмотр, без сверки): ${rep.bareArchives.join(', ')}</span>`
+      : '';
+
     // Идёт анализ — нейтральный фон
     if (rep.live) {
       checkBanner.className = 'check-banner';
@@ -2299,11 +2353,35 @@
       return;
     }
 
+    // Одиночный PDF вне архива: только просмотр, без реестра и выгрузки
+    if (rep.bare) {
+      const bareProblems = [];
+      for (const d of rep.details) {
+        if (d.type !== 'PDF' || !d.pages) continue;
+        const p = d.pages;
+        if (p.errorPages.length) bareProblems.push(`ошибки чтения — стр. ${p.errorPages.join(', ')}`);
+        if (p.qr0Pages.length) bareProblems.push(`без QR-кода — стр. ${p.qr0Pages.join(', ')}`);
+        if (p.emptyPages.length) bareProblems.push(`пустые листы — стр. ${p.emptyPages.join(', ')}`);
+      }
+      checkBanner.className = 'check-banner';
+      checkBanner.innerHTML = `<strong>PDF вне архива — только просмотр</strong><br>`
+        + (isSummary
+          ? `Файлов: ${rep.bareArchives.length} — ${rep.bareArchives.join(', ')}<br>`
+          : `${rep.archive}<br>`)
+        + `Страниц: ${rep.totalPdfPages} · 1 QR: ${rep.totalQr1} · 2 QR: ${rep.totalQr2} · `
+        + `без QR: ${rep.totalQr0} · пустых: ${rep.totalEmpty} · улиц: ${rep.totalStreets} · домов: ${rep.totalHouses}<br>`
+        + (bareProblems.length
+          ? `<span class="banner-note">${bareProblems.join('<br>')}</span><br>`
+          : '')
+        + `<span class="banner-note">Реестр и выгрузка Excel для таких файлов недоступны.</span>`;
+      return;
+    }
+
     // Нет реестра — серый фон
     if (rep.totalXlsRows === 0) {
       checkBanner.className = 'check-banner';
       checkBanner.innerHTML = `<strong>Реестр Excel не найден</strong> — сверка PDF с реестром недоступна.<br>`
-        + `${head}<br>${counts}`;
+        + `${head}<br>${counts}${bareLine}`;
       return;
     }
 
@@ -2360,13 +2438,13 @@
           + (rep.registryArchives.length > 0
             ? `В остальных архивах (${rep.registryArchives.length}) сверка сошлась: ЕПД в PDF (${epdChecked}) = строк в реестре (${xlsChecked}).<br>`
             : '')
-          + `${head}<br>${counts}`
+          + `${head}<br>${counts}${bareLine}`
           + (rep.autoAddress ? '<br>⚠ Улицы и дома подсчитаны в автоматическом режиме.' : '');
         return;
       }
       checkBanner.className = 'check-banner ok';
       checkBanner.innerHTML = `<strong>✓ Сверка сошлась</strong> — ЕПД в PDF (${epdChecked}) = строк в реестре (${xlsChecked}).<br>`
-        + `${head}<br>${counts}`
+        + `${head}<br>${counts}${bareLine}`
         + (rep.autoAddress ? '<br>⚠ Улицы и дома подсчитаны в автоматическом режиме.' : '');
       return;
     }
@@ -2378,6 +2456,7 @@
       + `ЕПД в PDF ${epdChecked}, в реестре ${xlsChecked}.<br>`
       + `${head}<br>${counts}`
       + noRegLine
+      + bareLine
       + `<br>`
       + `<span class="banner-problems">${shown.map(p => `• ${p}`).join('<br>')}`
       + (rest > 0 ? `<br>• …и ещё ${rest}` : '')
@@ -2483,9 +2562,11 @@
   function createLiveReport(file) {
     const period = extractPeriod(file.name);
     const area = extractArea(file.name);
-    const archiveType = detectArchiveType(file.name) || 'payment';
+    const isBarePdf = file.name.split('.').pop().toLowerCase() === 'pdf';
+    const archiveType = isBarePdf ? 'payment' : (detectArchiveType(file.name) || 'payment');
     return {
       live: true,
+      bare: isBarePdf,
       taskId: extractTaskId(file.name, period.code),
       period: period.label,
       periodCode: period.code,
@@ -2523,27 +2604,33 @@
 
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 
-    const validFiles = files.filter(f => ['zip', 'rar'].includes(f.name.split('.').pop().toLowerCase()));
+    const validFiles = files.filter(f => ['zip', 'rar', 'pdf'].includes(f.name.split('.').pop().toLowerCase()));
     if (validFiles.length === 0) {
-      alert('Пожалуйста, выберите архивы формата .ZIP или .RAR');
+      alert('Пожалуйста, выберите архивы формата .ZIP / .RAR или PDF-файлы');
       return;
     }
 
     clearLog();
-    log(`Выбрано архивов: ${validFiles.length}`);
+    log(`Выбрано файлов: ${validFiles.length}`);
     validFiles.forEach(f => log(`  • ${f.name} (${(f.size / 1024 / 1024).toFixed(2)} МБ)`));
 
-    // Проверка типа выгрузки по наименованию до распаковки
+    // Проверка типа выгрузки по наименованию до распаковки.
+    // PDF вне архива может называться как угодно — маркеры типа для него не нужны.
     const acceptedFiles = [];
     const rejectedFiles = [];
     for (const f of validFiles) {
+      const isPdf = f.name.split('.').pop().toLowerCase() === 'pdf';
       const type = detectArchiveType(f.name);
-      if (!type) {
+      if (!type && !isPdf) {
         rejectedFiles.push(f.name);
         log(`Ошибка: «${f.name}» — файл не является выгрузкой платежных документов (нет _1_/_TEKUSHCHIE_ или _2_/_DOLGOVYE_)`, 'err');
       } else {
         acceptedFiles.push(f);
-        log(`  тип «${f.name}»: ${type === 'debt' ? 'долговой (_2_/_DOLGOVYE_)' : 'текущие/объединённые (_1_/_TEKUSHCHIE_)'}`);
+        if (isPdf && !type) {
+          log(`  тип «${f.name}»: PDF без маркера в имени — считается как текущие/объединённые (без реестра)`);
+        } else {
+          log(`  тип «${f.name}»: ${type === 'debt' ? 'долговой (_2_/_DOLGOVYE_)' : 'текущие/объединённые (_1_/_TEKUSHCHIE_)'}`);
+        }
       }
     }
 
@@ -2637,12 +2724,13 @@
     }
   }
 
-  // Доступность кнопок выгрузки: каждая — только при наличии завершённых архивов своего типа
+  // Доступность кнопок выгрузки: каждая — только при наличии завершённых архивов своего типа.
+  // Одиночные PDF (bare) в выгрузку не попадают — по ним доступен только просмотр.
   function updateDownloadButtons() {
     const hasLive = archiveReports.some(r => r.live);
-    const hasPayment = archiveReports.some(r => r.archiveType !== 'debt' && !r.live);
-    const hasDebt = archiveReports.some(r => r.archiveType === 'debt' && !r.live);
-    copyBtn.disabled = archiveReports.length === 0 || hasLive;
+    const hasPayment = archiveReports.some(r => r.archiveType !== 'debt' && !r.live && !r.bare);
+    const hasDebt = archiveReports.some(r => r.archiveType === 'debt' && !r.live && !r.bare);
+    copyBtn.disabled = !archiveReports.some(r => !r.bare) || hasLive;
     downloadCurrentBtn.disabled = !hasPayment;
     downloadDebtBtn.disabled = !hasDebt;
     // Меню активно, если есть хоть одно доступное действие
@@ -2680,8 +2768,8 @@
   function renderTabs() {
     tabsBar.style.display = 'flex';
     tabsContainer.innerHTML = archiveReports.map((rep, idx) => `
-      <button type="button" class="tab-btn ${idx === activeIndex ? 'active' : ''}" data-idx="${idx}">
-        ${rep.taskId}
+      <button type="button" class="tab-btn ${idx === activeIndex ? 'active' : ''}" data-idx="${idx}" title="${rep.archive}">
+        ${rep.bare ? 'PDF: ' + rep.archive.replace(/\.pdf$/i, '').slice(0, 22) : rep.taskId}
       </button>
     `).join('');
 
@@ -2694,7 +2782,10 @@
 
   copyBtn.addEventListener('click', async () => {
     if (!archiveReports.length) return;
-    const rows = archiveReports.map(s => [
+    // Одиночные PDF вне архива в статистику не выгружаются — только просмотр
+    const exportable = archiveReports.filter(s => !s.bare);
+    if (!exportable.length) return;
+    const rows = exportable.map(s => [
       s.okrug,
       s.rayon,
       s.taskId,
@@ -2870,7 +2961,7 @@
 
   // Выгрузка: Текущие/объединенные (только архивы типа «текущие/объединённые»)
   downloadCurrentBtn.addEventListener('click', () => {
-    const paymentReports = archiveReports.filter(r => r.archiveType !== 'debt' && !r.live);
+    const paymentReports = archiveReports.filter(r => r.archiveType !== 'debt' && !r.live && !r.bare);
     if (!paymentReports.length) return;
     const wb = XLSX.utils.book_new();
 
@@ -2915,7 +3006,7 @@
 
   // Выгрузка: Долговые (только архивы типа «долговые»)
   downloadDebtBtn.addEventListener('click', () => {
-    const debtReports = archiveReports.filter(r => r.archiveType === 'debt' && !r.live);
+    const debtReports = archiveReports.filter(r => r.archiveType === 'debt' && !r.live && !r.bare);
     if (!debtReports.length) return;
     const wb = XLSX.utils.book_new();
 
