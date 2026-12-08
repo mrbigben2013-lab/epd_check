@@ -428,6 +428,7 @@
       line-height: 1.6;
       opacity: .92;
     }
+    .banner-note { font-size: 13px; font-weight: 500; opacity: .85; }
 
     .grid {
       display: grid;
@@ -692,15 +693,7 @@
       <div class="console" id="logBox"><span class="log-line">Консоль готова. Перетащите архивы .ZIP / .RAR для анализа.</span></div>
       <div class="progress-block">
         <div class="progress-label">
-          <span>Проверка текущего PDF-файла</span>
-          <span class="progress-pct" id="filePct">0%</span>
-        </div>
-        <div class="progress-track"><div class="progress-fill" id="fileProgressFill"></div></div>
-        <div class="progress-sub" id="fileProgressSub">—</div>
-      </div>
-      <div class="progress-block">
-        <div class="progress-label">
-          <span>Проверка текущих загруженных файлов</span>
+          <span>Проверка приложенных тиражей ЕПД</span>
           <span class="progress-pct" id="allPct">0%</span>
         </div>
         <div class="progress-track"><div class="progress-fill" id="allProgressFill"></div></div>
@@ -804,7 +797,7 @@
       <div class="card-value" id="valDebt">0</div>
     </div>
 
-    <div class="card">
+    <div class="card" id="cardEmpty" style="display:none;">
       <div class="card-header">
         <span class="card-title">Пустые листы</span>
         <span class="card-pill">PDF</span>
@@ -812,7 +805,7 @@
       <div class="card-value" id="valEmpty">0</div>
     </div>
 
-    <div class="card">
+    <div class="card" id="cardNoQr" style="display:none;">
       <div class="card-header">
         <span class="card-title">Без QR-кода</span>
         <span class="card-pill">PDF</span>
@@ -826,7 +819,7 @@
         <span class="card-pill">PDF</span>
       </div>
       <div class="card-value" id="valStreets">0</div>
-      <div class="card-note" id="noteStreets" style="display:none;">подсчёт вёлся автоматически (могут содержать ошибки)</div>
+      <div class="card-note" id="noteStreets" style="display:none;">подсчитано в автоматическом режиме</div>
     </div>
 
     <div class="card">
@@ -835,7 +828,7 @@
         <span class="card-pill">PDF</span>
       </div>
       <div class="card-value" id="valHouses">0</div>
-      <div class="card-note" id="noteHouses" style="display:none;">подсчёт вёлся автоматически (могут содержать ошибки)</div>
+      <div class="card-note" id="noteHouses" style="display:none;">подсчитано в автоматическом режиме</div>
     </div>
 
     <div class="card">
@@ -943,7 +936,7 @@
           <li>если дома нет, но есть корпус — дом берётся из числа перед корпусом.</li>
         </ul>
         <p><b>Как считаются уникальные.</b> Улица считается один раз по названию. Дом считается один раз по сочетанию «улица + дом + корпус»: одинаковый адрес на разных страницах — это один дом.</p>
-        <p>Когда подсчёт автоматический, в карточках и выгрузках появляется пометка <b>«могут содержать ошибки»</b> — такие данные стоит проверять вручную.</p>
+        <p>Когда подсчёт автоматический, в карточках и выгрузках появляется пометка <b>«Подсчитано в автоматическом режиме»</b> — такие данные стоит проверять вручную.</p>
       </section>
 
       <section class="help-sec">
@@ -965,17 +958,16 @@
         <h4>7. Блок «Проверка сверки»</h4>
         <p>Короткий итог по выбранному архиву. Цвет фона показывает статус:</p>
         <ul>
-          <li><b>Серый</b> — реестр Excel не найден или анализ ещё идёт (сверка невозможна);</li>
+          <li><b>Серый</b> — реестр Excel не найден или анализ ещё идёт (сверка невозможна); в общей статистике серый также означает, что реестра нет в части архивов — такие архивы перечисляются в тексте, а по остальным сверка выполняется;</li>
           <li><b>Зелёный</b> — количество ЕПД в PDF совпадает с числом строк реестра и ошибок нет;</li>
           <li><b>Красный</b> — есть расхождения или ошибки; ниже перечислено, что именно и на каких страницах.</li>
         </ul>
       </section>
 
       <section class="help-sec">
-        <h4>8. Индикаторы прогресса</h4>
+        <h4>8. Индикатор прогресса</h4>
         <ul>
-          <li><b>Проверка текущего PDF-файла</b> — сколько страниц текущего документа уже обработано;</li>
-          <li><b>Проверка текущих загруженных файлов</b> — общий прогресс по всем загруженным архивам.</li>
+          <li><b>Проверка приложенных тиражей ЕПД</b> — общий прогресс обработки всех загруженных архивов; под полосой видно текущий файл и число обработанных страниц.</li>
         </ul>
       </section>
 
@@ -1008,11 +1000,8 @@
   const fileInput = document.getElementById('fileInput');
   const logBox = document.getElementById('logBox');
   const saveLogBtn = document.getElementById('saveLogBtn');
-  const fileProgressFill = document.getElementById('fileProgressFill');
   const allProgressFill = document.getElementById('allProgressFill');
-  const filePct = document.getElementById('filePct');
   const allPct = document.getElementById('allPct');
-  const fileProgressSub = document.getElementById('fileProgressSub');
   const allProgressSub = document.getElementById('allProgressSub');
   const cardsGrid = document.getElementById('cardsGrid');
   const detailsBox = document.getElementById('detailsBox');
@@ -1098,16 +1087,8 @@
     a.click();
   });
 
-  // Прогресс текущего PDF-файла (верхний индикатор)
-  function setFileProgress(percent, label) {
-    const p = Math.max(0, Math.min(100, Math.round(percent)));
-    fileProgressFill.style.width = `${p}%`;
-    filePct.textContent = `${p}%`;
-    if (label !== undefined) fileProgressSub.textContent = label;
-  }
-
-  // Общий прогресс по всем загруженным архивам (нижний индикатор)
-  function setAllProgress(percent, label) {
+  // Единственный индикатор: прогресс проверки приложенных тиражей ЕПД
+  function setProgress(percent, label) {
     const p = Math.max(0, Math.min(100, Math.round(percent)));
     allProgressFill.style.width = `${p}%`;
     allPct.textContent = `${p}%`;
@@ -1115,8 +1096,7 @@
   }
 
   function resetProgress() {
-    setFileProgress(0, '—');
-    setAllProgress(0, '—');
+    setProgress(0, '—');
   }
 
   // Показ/скрытие блоков результата (до загрузки файлов их не видно)
@@ -1490,9 +1470,7 @@
     const lines = buildPageLines(textContent);
     const fullText = lines.map(l => l.text).join(' ').replace(/\s+/g, ' ');
     return {
-      lines,
       fullText,
-      fullTextLower: fullText.toLowerCase(),
       debt: detectDebtInLines(lines, fullText),
       addresses: withAddresses ? extractAddressesFromLines(lines) : []
     };
@@ -1520,6 +1498,8 @@
   async function readPageGraphics(page) {
     const opList = await page.getOperatorList();
     const OPS = pdfjsLib.OPS;
+    const fns = opList.fnArray;
+    const argsArr = opList.argsArray;
 
     let vectorOpsCount = 0;
     let allImagesCount = 0;
@@ -1528,9 +1508,9 @@
     let curTransform = new Array(1, 0, 0, 1, 0, 0);
     const transformStack = [];
 
-    for (let i = 0; i < opList.fnArray.length; i++) {
-      const fn = opList.fnArray[i];
-      const args = opList.argsArray[i];
+    for (let i = 0; i < fns.length; i++) {
+      const fn = fns[i];
+      const args = argsArr[i];
 
       if (fn === OPS.save) {
         transformStack.push([...curTransform]);
@@ -1566,6 +1546,10 @@
   const PAYMENT_BLOCK_RE = /ИЗВЕЩЕНИЕ|КОД\s+ПЛАТЕЛЬЩИКА|двумерный\s+штрих/i;
   const TWO_QR_TEXT_RE = /Сумма\s+задолженности/i;
 
+  // Нормализация текста в pdf.js — заметная доля времени на страницу,
+  // а для поиска по кириллическим меткам она не нужна.
+  const TEXT_OPTS = { disableNormalization: true };
+
   // Анализ страницы ЕПД по геометрии изображений (QR-коды) и тексту.
   // mode: 'payment' — обычная выгрузка (1 QR / 2 QR / долг по тексту),
   //       'debt'    — долговая выгрузка: важно только наличие QR-кода.
@@ -1577,12 +1561,14 @@
     // Долговой режим: платёжный блок в тексте уже гарантирует наличие QR-кода,
     // поэтому дорогой getOperatorList выполняется только если текста недостаточно.
     if (mode === 'debt') {
-      const textContent = await page.getTextContent();
+      const textContent = await page.getTextContent(TEXT_OPTS);
       const textStr = textContent.items.map(it => it.str).join(' ').trim();
       const hasPaymentBlock = PAYMENT_BLOCK_RE.test(textStr);
 
-      const textInfo = textStr.length ? analyzePageText(textContent, collectAddresses) : null;
-      const addresses = textInfo ? textInfo.addresses : [];
+      // Строки нужны только для адресов: если они не собираются — не разбираем текст
+      const addresses = collectAddresses && textStr.length
+        ? extractAddressesFromLines(buildPageLines(textContent))
+        : [];
 
       if (hasPaymentBlock) return { kind: 'qr', debt: false, addresses };
 
@@ -1596,7 +1582,7 @@
     // Обычный режим: геометрия и текст читаются параллельно
     const [gfx, textContent] = await Promise.all([
       readPageGraphics(page),
-      page.getTextContent()
+      page.getTextContent(TEXT_OPTS)
     ]);
 
     const textStr = textContent.items.map(it => it.str).join(' ').trim();
@@ -1649,9 +1635,11 @@
   // Сколько параллельных воркеров pdf.js запускать для документа
   function pdfWorkerCount(numPages, byteLength) {
     const hw = navigator.hardwareConcurrency || 4;
-    let n = Math.min(6, Math.max(1, hw - 1));
+    let n = Math.min(8, Math.max(1, hw - 1));
     if (numPages < 24) n = 1;
     else if (numPages < 60) n = Math.min(n, 2);
+    // Каждый воркер держит свою копию файла — не выходим за ~400 МБ суммарно
+    n = Math.min(n, Math.max(1, Math.floor((400 * 1024 * 1024) / Math.max(1, byteLength))));
     if (byteLength > 150 * 1024 * 1024) n = Math.min(n, 2);
     return n;
   }
@@ -1843,7 +1831,7 @@
 
     if (ext === 'zip') {
       log(`Распаковка ZIP: ${file.name}...`);
-      setFileProgress(0, `Распаковка ${file.name}…`);
+      setProgress(0, `Распаковка ${file.name}…`);
       const zip = await JSZip.loadAsync(file);
       const entries = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
       for (const entry of entries) {
@@ -1852,7 +1840,7 @@
       }
     } else if (ext === 'rar') {
       log(`Распаковка RAR: ${file.name}...`);
-      setFileProgress(0, `Распаковка ${file.name}…`);
+      setProgress(0, `Распаковка ${file.name}…`);
       const buf = await file.arrayBuffer();
       extractedFiles = await extractRarFiles(buf);
     }
@@ -1895,13 +1883,12 @@
           // Адреса разбираем только если в PDF нет разделов/подразделов
           collectAddresses: streets === 0 && houses === 0,
           onProgress: (donePages, totalPages) => {
-            // Верхний индикатор — текущий PDF, нижний — все файлы целиком
-            setFileProgress(
-              (donePages / totalPages) * 100,
-              `${item.name} — ${donePages} из ${totalPages} стр.`
-            );
+            // Единый индикатор: доля обработанных страниц по всем архивам
             const overall = ((fileIndex + donePages / totalPages) / totalFiles) * 100;
-            setAllProgress(overall, `Архив ${fileIndex + 1} из ${totalFiles} · ${file.name}`);
+            setProgress(
+              overall,
+              `Архив ${fileIndex + 1} из ${totalFiles} · ${item.name} — ${donePages} из ${totalPages} стр.`
+            );
             if (donePages % 100 === 0 || donePages === totalPages) {
               log(`  Анализ «${item.name}» (архив «${file.name}»): ${donePages}/${totalPages} стр.`);
             }
@@ -1966,7 +1953,7 @@
           houses: finalHouses,
           addressAuto,
           archiveType,
-          info: (addressAuto ? 'Улицы/дома посчитаны автоматически (могут содержать ошибки) | ' : '') +
+          info: (addressAuto ? 'Улицы/дома подсчитаны в автоматическом режиме | ' : '') +
             (isDebtArchive
               ? `QR есть: ${debtPagesCount} | Без QR: ${qr0} | Пустых: ${empty}`
               : `1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty} | Долг: ${debtPagesCount}`),
@@ -2153,6 +2140,16 @@
     agg.countMerged = agg.totalQr2;
     agg.autoAddress = agg.autoAddressFiles > 0;
     agg.archiveType = reports.length > 0 && reports.every(r => r.archiveType === 'debt') ? 'debt' : 'payment';
+
+    // Реестры есть не в каждом архиве: сверку считаем только там, где реестр найден
+    agg.registryArchives = reports
+      .filter(r => r.totalXlsRows > 0)
+      .map(r => ({ archive: r.archive, taskId: r.taskId, epd: r.totalEpd, rows: r.totalXlsRows }));
+    agg.noRegistryArchives = reports
+      .filter(r => !r.totalXlsRows)
+      .map(r => ({ archive: r.archive, taskId: r.taskId }));
+    agg.totalEpdChecked = agg.registryArchives.reduce((s, a) => s + a.epd, 0);
+    agg.totalXlsChecked = agg.registryArchives.reduce((s, a) => s + a.rows, 0);
     return agg;
   }
 
@@ -2193,6 +2190,9 @@
     document.getElementById('valMerged').textContent = rep.countMerged;
     document.getElementById('valEmpty').textContent = rep.totalEmpty;
     document.getElementById('valNoQr').textContent = rep.totalQr0;
+    // Проблемные карточки показываем только когда есть что показать
+    document.getElementById('cardEmpty').style.display = rep.totalEmpty > 0 ? '' : 'none';
+    document.getElementById('cardNoQr').style.display = rep.totalQr0 > 0 ? '' : 'none';
     document.getElementById('valStreets').textContent = rep.totalStreets;
     document.getElementById('valHouses').textContent = rep.totalHouses;
     document.getElementById('valXlsRows').textContent = rep.totalXlsRows;
@@ -2218,8 +2218,8 @@
       <tr${clickable}>
         <td>${d.name}${hint}</td>
         <td><span class="type-badge ${d.type === 'PDF' ? 'type-pdf' : 'type-xls'}">${d.type}</span></td>
-        <td>${d.streets ?? '—'}${d.addressAuto ? ' <span class="row-hint" title="Подсчёт вёлся автоматически (могут содержать ошибки)">авто*</span>' : ''}</td>
-        <td>${d.houses ?? '—'}${d.addressAuto ? ' <span class="row-hint" title="Подсчёт вёлся автоматически (могут содержать ошибки)">авто*</span>' : ''}</td>
+        <td>${d.streets ?? '—'}${d.addressAuto ? ' <span class="row-hint" title="Подсчитано в автоматическом режиме">авто*</span>' : ''}</td>
+        <td>${d.houses ?? '—'}${d.addressAuto ? ' <span class="row-hint" title="Подсчитано в автоматическом режиме">авто*</span>' : ''}</td>
         <td><strong>${d.count}</strong></td>
         <td>${d.info}</td>
       </tr>`;
@@ -2260,10 +2260,19 @@
       return;
     }
 
+    // В общей статистике сверяем только архивы, где реестр найден:
+    // отсутствие реестра — не ошибка, а невозможность сверки (серый фон)
+    const registrySet = new Set((rep.registryArchives || []).map(a => a.archive));
+    const hasRegistry = d => !isSummary || registrySet.has(d.archive || rep.archive);
+    const epdChecked = isSummary ? (rep.totalEpdChecked || 0) : rep.totalEpd;
+    const xlsChecked = isSummary ? (rep.totalXlsChecked || 0) : rep.totalXlsRows;
+    const noReg = isSummary ? (rep.noRegistryArchives || []) : [];
+
     // Собираем проблемы по файлам
     const problems = [];
     for (const d of rep.details) {
       if (d.type !== 'PDF' || !d.pages) continue;
+      if (!hasRegistry(d)) continue;
       const p = d.pages;
       const debtFile = (d.archiveType || p.archiveType) === 'debt';
       const qr0 = p.qr0Pages.length;
@@ -2284,19 +2293,34 @@
       }
     }
 
-    const diff = rep.totalEpd - rep.totalXlsRows;
+    const diff = epdChecked - xlsChecked;
     const mismatch = diff !== 0;
     if (mismatch) {
       problems.unshift(
-        `Расхождение ЕПД: в PDF ${rep.totalEpd}, в реестре ${rep.totalXlsRows} (${diff > 0 ? '+' : ''}${diff})`
+        `Расхождение ЕПД: в PDF ${epdChecked}, в реестре ${xlsChecked} (${diff > 0 ? '+' : ''}${diff})`
       );
     }
 
+    const noRegLine = noReg.length
+      ? `<br><span class="banner-note">Реестр не найден: ${noReg.map(a => a.archive).join(', ')} — сверка по ним не проводилась.</span>`
+      : '';
+
     if (!mismatch && problems.length === 0) {
+      // Есть архивы без реестра — сверка по ним невозможна (серый фон, не ошибка)
+      if (isSummary && noReg.length > 0) {
+        checkBanner.className = 'check-banner';
+        checkBanner.innerHTML = `<strong>Сверка невозможна — отсутствуют реестры</strong> в ${noReg.length === archiveReports.length ? 'архивах' : 'части архивов'}: ${noReg.map(a => a.archive).join(', ')}.<br>`
+          + (rep.registryArchives.length > 0
+            ? `В остальных архивах (${rep.registryArchives.length}) сверка сошлась: ЕПД в PDF (${epdChecked}) = строк в реестре (${xlsChecked}).<br>`
+            : '')
+          + `${head}<br>${counts}`
+          + (rep.autoAddress ? '<br>⚠ Улицы и дома подсчитаны в автоматическом режиме.' : '');
+        return;
+      }
       checkBanner.className = 'check-banner ok';
-      checkBanner.innerHTML = `<strong>✓ Сверка сошлась</strong> — ЕПД в PDF (${rep.totalEpd}) = строк в реестре (${rep.totalXlsRows}).<br>`
+      checkBanner.innerHTML = `<strong>✓ Сверка сошлась</strong> — ЕПД в PDF (${epdChecked}) = строк в реестре (${xlsChecked}).<br>`
         + `${head}<br>${counts}`
-        + (rep.autoAddress ? '<br>⚠ Улицы и дома посчитаны автоматически — возможны неточности.' : '');
+        + (rep.autoAddress ? '<br>⚠ Улицы и дома подсчитаны в автоматическом режиме.' : '');
       return;
     }
 
@@ -2304,8 +2328,10 @@
     const shown = problems.slice(0, 6);
     const rest = problems.length - shown.length;
     checkBanner.innerHTML = `<strong>⚠ Выявлены несоответствия (${problems.length})</strong> — `
-      + `ЕПД в PDF ${rep.totalEpd}, в реестре ${rep.totalXlsRows}.<br>`
-      + `${head}<br>${counts}<br>`
+      + `ЕПД в PDF ${epdChecked}, в реестре ${xlsChecked}.<br>`
+      + `${head}<br>${counts}`
+      + noRegLine
+      + `<br>`
       + `<span class="banner-problems">${shown.map(p => `• ${p}`).join('<br>')}`
       + (rest > 0 ? `<br>• …и ещё ${rest}` : '')
       + `</span>`;
@@ -2498,7 +2524,7 @@
       for (let i = 0; i < acceptedFiles.length; i++) {
         const f = acceptedFiles[i];
         log(`=== Архив ${i + 1} из ${acceptedFiles.length}: ${f.name} ===`);
-        setAllProgress(
+        setProgress(
           (i / acceptedFiles.length) * 100,
           `Архив ${i + 1} из ${acceptedFiles.length} · ${f.name}`
         );
@@ -2557,8 +2583,7 @@
       return;
     }
 
-    setFileProgress(100, 'Анализ завершён');
-    setAllProgress(100, `Обработано архивов: ${archiveReports.length}`);
+    setProgress(100, `Проверка завершена · обработано архивов: ${archiveReports.length}`);
     log(`Готово: обработано архивов — ${archiveReports.length}${rejectedFiles.length ? `, отклонено — ${rejectedFiles.length}` : ''}`, 'ok');
     if (rejectedFiles.length) {
       log(`Отклонённые файлы (не выгрузки платёжных документов): ${rejectedFiles.join(', ')}`, 'err');
@@ -2700,7 +2725,7 @@
             ok ? 'ОК' : `Расхождение: ${total - sum}`,
             rep.okrug, rep.rayon, rep.taskId, rep.archive, d.name, 'PDF',
             d.streets ?? '', d.houses ?? '',
-            d.addressAuto ? 'автоматический (могут содержать ошибки)' : 'по разделам PDF',
+            d.addressAuto ? 'Подсчитано в автоматическом режиме' : 'По разделам PDF',
             total,
             isDebt ? '' : qr1,
             debt,
@@ -2810,7 +2835,6 @@
         'Количество  ссылок',
         'Количество улиц',
         'Количество домов',
-        'Подсчёт адресов',
         'Количество ЕПД текущих',
         'Количество ЕПД объединенных',
         'Итого ЕПД'
@@ -2822,7 +2846,6 @@
         1,
         s.totalStreets,
         s.totalHouses,
-        s.autoAddress ? 'автоматический (могут содержать ошибки)' : 'по разделам PDF',
         s.countCurrent,
         s.countMerged,
         s.totalEpd
@@ -2857,7 +2880,6 @@
         'Количество  ссылок',
         'Количество улиц',
         'Количество домов',
-        'Подсчёт адресов',
         'Долговые'
       ],
       ...debtReports.map(s => [
@@ -2867,7 +2889,6 @@
         1,
         s.totalStreets,
         s.totalHouses,
-        s.autoAddress ? 'автоматический (могут содержать ошибки)' : 'по разделам PDF',
         s.countDebt
       ])
     ];
