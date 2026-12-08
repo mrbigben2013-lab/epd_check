@@ -481,8 +481,8 @@
 
     <div class="card" id="cardDebt">
       <div class="card-header">
-        <span class="card-title" id="debtCardTitle">Задолженность &gt; года</span>
-        <span class="card-pill" id="debtCardPill">1 QR + долг</span>
+        <span class="card-title" id="debtCardTitle">Итого ЕПД</span>
+        <span class="card-pill" id="debtCardPill">1 QR + 2 QR</span>
       </div>
       <div class="card-value" id="valDebt">0</div>
     </div>
@@ -1412,12 +1412,18 @@
 
     setActiveTab(index);
 
-    // Долговой архив: скрываем «Текущие»/«Объединенные», карточка долга — «Долговые»
     const isDebt = rep.archiveType === 'debt';
     cardCurrent.style.display = isDebt ? 'none' : '';
     cardMerged.style.display = isDebt ? 'none' : '';
-    debtCardTitle.textContent = isDebt ? 'Долговые' : 'Задолженность > года';
-    debtCardPill.textContent = isDebt ? 'QR есть' : '1 QR + долг';
+    if (isDebt) {
+      debtCardTitle.textContent = 'Долговые';
+      debtCardPill.textContent = 'QR есть';
+      document.getElementById('valDebt').textContent = rep.countDebt;
+    } else {
+      debtCardTitle.textContent = 'Итого ЕПД';
+      debtCardPill.textContent = '1 QR + 2 QR';
+      document.getElementById('valDebt').textContent = rep.countCurrent + rep.countMerged;
+    }
 
     document.getElementById('valPeriod').textContent = rep.period || '—';
     document.getElementById('valArchiveType').textContent = isDebt ? 'Долговые' : 'Текущие/Объединенные';
@@ -1426,7 +1432,6 @@
     document.getElementById('valPdfPages').textContent = rep.totalPdfPages;
     document.getElementById('valCurrent').textContent = rep.countCurrent;
     document.getElementById('valMerged').textContent = rep.countMerged;
-    document.getElementById('valDebt').textContent = rep.countDebt;
     document.getElementById('valEmpty').textContent = rep.totalEmpty;
     document.getElementById('valNoQr').textContent = rep.totalQr0;
     document.getElementById('valStreets').textContent = rep.totalStreets;
