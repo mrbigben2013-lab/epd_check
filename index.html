@@ -161,7 +161,6 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      max-width: 320px;
       background: #F7F9FC;
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -171,9 +170,7 @@
     }
     .loaded-file-name {
       font-weight: 600;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 200px;
+      white-space: nowrap;
     }
     .loaded-file-type {
       background: #EAF3FC;
@@ -997,8 +994,8 @@
         <p>Архивы без этих маркеров отклоняются с сообщением об ошибке.</p>
         <p><b>Отдельные PDF-файлы</b> можно загружать без архива и с любым названием — маркеры в имени не нужны. Тип определяется по содержимому листов: если на страницах есть надпись <b>«Долговой ЕПД»</b>, файл считается долговым (QR-коды по листам не различаются, как в долговых архивах); если такой надписи нет — текущие/объединённые. По таким файлам показываются только количество страниц, QR-коды, листы без QR-кода, пустые листы, адреса (улицы и дома) и тип ЕПД. Реестр для них не ищется, поэтому сверка и выгрузка Excel недоступны — данные доступны только для просмотра.</p>
         <p>Набор карточек зависит от типа: для <b>текущих/объединённых</b> — «Тип ЕПД», «PDF-файлов», «ЕПД по страницам PDF», «Текущие», «Объединенные», «Итого ЕПД», «Улицы», «Дома»; для <b>долговых</b> — «Тип ЕПД», «PDF-файлов», «ЕПД по страницам PDF», «Долговые», «Улицы», «Дома». Карточки «Период», «Округ / Район» и «ЕПД по Реестру» для PDF вне архива не показываются.</p>
-        <p>Файл принимается только если это тираж ЕПД. Иначе выводится ошибка «Файл не является тиражом ЕПД», и карточки не показываются.</p>
-        <p>Под зоной загрузки есть строка <b>«Загруженные файлы»</b>: название и тип каждого файла в одну линию. Если файлов много, список прокручивается кнопками <b>‹</b> и <b>›</b> вправо и влево.</p>
+        <p>Файл принимается только если это тираж ЕПД: на первых листах должны быть значения <b>«ИЗВЕЩЕНИЕ»</b>, <b>«КВИТАНЦИЯ»</b> и <b>«ПЛАТЕЛЬЩИК»</b>, а также <b>«Долговой ЕПД»</b> или <b>«Текущий ЕПД»</b>. Если хотя бы одного значения нет, выводится ошибка «Файл не является тиражом ЕПД», и карточки не показываются.</p>
+        <p>Под зоной загрузки есть строка <b>«Загруженные файлы»</b>: полное название файла и его тип в одну линию. Если файлов много, список прокручивается кнопками <b>‹</b> и <b>›</b> вправо и влево.</p>
       </section>
 
       <section class="help-sec">
@@ -1760,13 +1757,17 @@
   // но первые листы могут быть титульными.
   const DEBT_EPD_RE = /Долговой\s+ЕПД/i;
   const CURRENT_EPD_RE = /Текущ[а-яё]*\s+ЕПД/i;
-  const PAYMENT_DOC_RE = /Извещени|Квитанци/i;
+  const NOTICE_RE = /Извещени/i;
+  const RECEIPT_RE = /Квитанци/i;
+  const PAYER_RE = /Плательщик/i;
 
-  // Проверка, что PDF вне архива — вообще платёжный документ ЕПД.
-  // Признаки: «Долговой ЕПД», «Текущий ЕПД», «Извещение» или «Квитанция».
+  // Строгая проверка, что PDF вне архива — тираж ЕПД. Нужны одновременно:
+  // «ИЗВЕЩЕНИЕ», «КВИТАНЦИЯ», «ПЛАТЕЛЬЩИК» и тип — «Долговой ЕПД» либо «Текущий ЕПД».
+  // Надписи могут стоять на разных листах, поэтому признаки копятся по страницам.
   async function detectBarePdfKind(pdf) {
-    const limit = Math.min(pdf.numPages, 5);
-    let debt = false, current = false, paymentDoc = false;
+    const limit = Math.min(pdf.numPages, 10);
+    const found = { notice: false, receipt: false, payer: false, debt: false, current: false };
+    const complete = () => found.notice && found.receipt && found.payer && (found.debt || found.current);
     for (let p = 1; p <= limit; p++) {
       let text = '';
       try {
@@ -1777,12 +1778,14 @@
       } catch (err) {
         continue; // страницу не прочитать — проверяем следующую
       }
-      if (DEBT_EPD_RE.test(text)) debt = true;
-      if (CURRENT_EPD_RE.test(text)) current = true;
-      if (PAYMENT_DOC_RE.test(text)) paymentDoc = true;
-      if (debt) break; // дальше тип уже не изменится
+      if (!found.notice && NOTICE_RE.test(text)) found.notice = true;
+      if (!found.receipt && RECEIPT_RE.test(text)) found.receipt = true;
+      if (!found.payer && PAYER_RE.test(text)) found.payer = true;
+      if (!found.debt && DEBT_EPD_RE.test(text)) found.debt = true;
+      if (!found.current && CURRENT_EPD_RE.test(text)) found.current = true;
+      if (complete()) break; // все признаки собраны — дальше не читаем
     }
-    return { debt, valid: debt || current || paymentDoc };
+    return { debt: found.debt, valid: complete() };
   }
 
   // Анализ страницы ЕПД по геометрии изображений (QR-коды) и тексту.
@@ -2103,7 +2106,8 @@
 
     const pdfItems = extractedFiles.filter(i => i.name.toLowerCase().endsWith('.pdf'));
     const xlsItems = extractedFiles.filter(i => /\.(xlsx|xls|csv)$/i.test(i.name));
-    log(`«${file.name}»: тип — ${isDebtArchive ? 'долговой' : 'текущие/объединённые'}`);    log(`«${file.name}»: файлов ${extractedFiles.length} — PDF: ${pdfItems.length}, Excel: ${xlsItems.length}, прочих: ${extractedFiles.length - pdfItems.length - xlsItems.length}`);
+    log(`«${file.name}»: тип — ${isDebtArchive ? 'долговой' : 'текущие/объединённые'}`);
+    log(`«${file.name}»: файлов ${extractedFiles.length} — PDF: ${pdfItems.length}, Excel: ${xlsItems.length}, прочих: ${extractedFiles.length - pdfItems.length - xlsItems.length}`);
 
     let pdfFilesCount = 0;
     let totalPdfPages = 0;
@@ -2851,7 +2855,7 @@
       }
       return {
         name: f.name,
-        type: ext.toUpperCase() + ' · ' + (type === 'debt' ? 'Долговые' : 'Текущие/Объединённые'),
+        type: ext.toUpperCase() + ' · ' + (type === 'debt' ? 'долговые' : 'текущие'),
         kind: 'archive'
       };
     }));
@@ -2919,7 +2923,7 @@
         // Уточняем тип в строке загруженных файлов (для PDF — по содержимому листов)
         const le = loadedEntries.find(e => e.name === f.name);
         if (le) {
-          const typeLabel = report.archiveType === 'debt' ? 'Долговые' : 'Текущие/Объединённые';
+          const typeLabel = report.archiveType === 'debt' ? 'долговые' : 'текущие';
           le.type = report.bare
             ? `PDF · ${typeLabel}`
             : f.name.split('.').pop().toUpperCase() + ' · ' + typeLabel;
