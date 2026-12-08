@@ -120,6 +120,93 @@
       color: var(--muted);
     }
 
+    /* Загруженные файлы: одна строка с горизонтальной прокруткой */
+    .loaded-files {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: var(--radius-md);
+      padding: 8px 12px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .loaded-files-head {
+      flex: 0 0 auto;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      white-space: nowrap;
+    }
+    .loaded-files-track {
+      flex: 1 1 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scroll-behavior: smooth;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      padding: 2px 0;
+    }
+    .loaded-files-track::-webkit-scrollbar { display: none; }
+    .loaded-file {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 320px;
+      background: #F7F9FC;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .loaded-file-name {
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 200px;
+    }
+    .loaded-file-type {
+      background: #EAF3FC;
+      border: 1px solid #CFE3F7;
+      color: var(--primary);
+      padding: 1px 7px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .loaded-file-type.bare { background: #FFF6E5; border-color: #F6E0B4; color: #9A6A00; }
+    .loaded-file-type.err { background: #FDF0EF; border-color: #F5C7C3; color: #9B1F18; }
+    .lf-nav {
+      flex: 0 0 auto;
+      width: 26px;
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border);
+      background: #F1F4F8;
+      color: var(--primary);
+      border-radius: 7px;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .lf-nav:hover:not(:disabled) { background: #E4EBF3; }
+    .lf-nav:disabled { opacity: .4; cursor: default; }
+
     .status-bar {
       background: var(--card);
       border: 1px solid var(--border);
@@ -689,6 +776,13 @@
     <input type="file" id="fileInput" accept=".zip,.rar,.pdf" multiple hidden />
   </div>
 
+  <div class="loaded-files" id="loadedFiles" style="display:none;">
+    <span class="loaded-files-head">Загруженные файлы</span>
+    <button type="button" class="lf-nav" id="lfPrev" aria-label="Прокрутить влево" disabled>‹</button>
+    <div class="loaded-files-track" id="loadedFilesList"></div>
+    <button type="button" class="lf-nav" id="lfNext" aria-label="Прокрутить вправо" disabled>›</button>
+  </div>
+
   <div class="status-bar" id="statusBar">
     <div class="status-info">
       <div class="console" id="logBox"><span class="log-line">Консоль готова. Перетащите архивы .ZIP / .RAR или PDF-файлы для анализа.</span></div>
@@ -734,7 +828,7 @@
   <div class="check-banner" id="checkBanner" style="display:none;"></div>
 
   <div class="grid" id="cardsGrid" style="display:none;">
-    <div class="card">
+    <div class="card" id="cardPeriod">
       <div class="card-header">
         <span class="card-title">Период (1-е 6-значное число)</span>
         <span class="card-pill">ММГГГГ</span>
@@ -742,7 +836,7 @@
       <div class="card-value text" id="valPeriod">—</div>
     </div>
 
-    <div class="card">
+    <div class="card" id="cardArchiveType">
       <div class="card-header">
         <span class="card-title">Тип ЕПД</span>
         <span class="card-pill">ТИП</span>
@@ -750,7 +844,7 @@
       <div class="card-value text" id="valArchiveType">—</div>
     </div>
 
-    <div class="card">
+    <div class="card" id="cardArea">
       <div class="card-header">
         <span class="card-title">Округ / Район (первые 3 цифры)</span>
         <span class="card-pill">КОД</span>
@@ -832,7 +926,7 @@
       <div class="card-note" id="noteHouses" style="display:none;">подсчитано в автоматическом режиме</div>
     </div>
 
-    <div class="card">
+    <div class="card" id="cardXlsRows">
       <div class="card-header">
         <span class="card-title">ЕПД по Реестру</span>
         <span class="card-pill">XLS</span>
@@ -901,7 +995,10 @@
           <li><b>Долговые</b> — есть маркер <code>_2_</code> или <code>DOLGOVYE</code>.</li>
         </ul>
         <p>Архивы без этих маркеров отклоняются с сообщением об ошибке.</p>
-        <p><b>Отдельные PDF-файлы</b> можно загружать без архива и с любым названием — маркеры в имени не нужны, ошибка не выдаётся. По таким файлам показываются только количество страниц, QR-коды (1 QR / 2 QR), листы без QR-кода, пустые листы и адреса (улицы и дома). Реестр для них не ищется, поэтому сверка и выгрузка Excel недоступны — данные доступны только для просмотра.</p>
+        <p><b>Отдельные PDF-файлы</b> можно загружать без архива и с любым названием — маркеры в имени не нужны. Тип определяется по содержимому листов: если на страницах есть надпись <b>«Долговой ЕПД»</b>, файл считается долговым (QR-коды по листам не различаются, как в долговых архивах); если такой надписи нет — текущие/объединённые. По таким файлам показываются только количество страниц, QR-коды, листы без QR-кода, пустые листы, адреса (улицы и дома) и тип ЕПД. Реестр для них не ищется, поэтому сверка и выгрузка Excel недоступны — данные доступны только для просмотра.</p>
+        <p>Набор карточек зависит от типа: для <b>текущих/объединённых</b> — «Тип ЕПД», «PDF-файлов», «ЕПД по страницам PDF», «Текущие», «Объединенные», «Итого ЕПД», «Улицы», «Дома»; для <b>долговых</b> — «Тип ЕПД», «PDF-файлов», «ЕПД по страницам PDF», «Долговые», «Улицы», «Дома». Карточки «Период», «Округ / Район» и «ЕПД по Реестру» для PDF вне архива не показываются.</p>
+        <p>Файл принимается только если это тираж ЕПД. Иначе выводится ошибка «Файл не является тиражом ЕПД», и карточки не показываются.</p>
+        <p>Под зоной загрузки есть строка <b>«Загруженные файлы»</b>: название и тип каждого файла в одну линию. Если файлов много, список прокручивается кнопками <b>‹</b> и <b>›</b> вправо и влево.</p>
       </section>
 
       <section class="help-sec">
@@ -1020,6 +1117,10 @@
   const tabsBar = document.getElementById('tabsBar');
   const tabsContainer = document.getElementById('tabsContainer');
   const summaryTabBtn = document.getElementById('summaryTabBtn');
+  const loadedFilesBox = document.getElementById('loadedFiles');
+  const loadedFilesList = document.getElementById('loadedFilesList');
+  const lfPrev = document.getElementById('lfPrev');
+  const lfNext = document.getElementById('lfNext');
   const cardCurrent = document.getElementById('cardCurrent');
   const cardMerged = document.getElementById('cardMerged');
   const debtCardTitle = document.getElementById('debtCardTitle');
@@ -1032,6 +1133,46 @@
 
   let archiveReports = [];
   let activeIndex = 0;
+  let loadedEntries = [];
+
+  // Полоса загруженных файлов: одна строка с прокруткой вправо/влево
+  function updateLoadedFilesNav() {
+    if (!loadedFilesList) return;
+    const maxScroll = loadedFilesList.scrollWidth - loadedFilesList.clientWidth;
+    lfPrev.disabled = loadedFilesList.scrollLeft <= 1;
+    lfNext.disabled = maxScroll <= 1 || loadedFilesList.scrollLeft >= maxScroll - 1;
+  }
+
+  function renderLoadedFiles(entries, keepScroll = false) {
+    // entries: [{ name, type, kind }], kind: 'archive' | 'bare' | 'err'
+    loadedEntries = entries || [];
+    if (!loadedEntries.length) {
+      loadedFilesBox.style.display = 'none';
+      loadedFilesList.innerHTML = '';
+      return;
+    }
+    loadedFilesBox.style.display = '';
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const prevScroll = loadedFilesList.scrollLeft;
+    loadedFilesList.innerHTML = loadedEntries.map(e => {
+      const cls = e.kind === 'bare' ? ' bare' : (e.kind === 'err' ? ' err' : '');
+      return `<span class="loaded-file" title="${esc(e.name)}">`
+        + `<span class="loaded-file-name">${esc(e.name)}</span>`
+        + `<span class="loaded-file-type${cls}">${esc(e.type)}</span>`
+        + `</span>`;
+    }).join('');
+    loadedFilesList.scrollLeft = keepScroll ? prevScroll : 0;
+    updateLoadedFilesNav();
+  }
+
+  lfPrev.addEventListener('click', () => {
+    loadedFilesList.scrollBy({ left: -260, behavior: 'smooth' });
+  });
+  lfNext.addEventListener('click', () => {
+    loadedFilesList.scrollBy({ left: 260, behavior: 'smooth' });
+  });
+  loadedFilesList.addEventListener('scroll', updateLoadedFilesNav);
+  window.addEventListener('resize', updateLoadedFilesNav);
 
   dropzone.addEventListener('click', (e) => {
     if (e.target !== fileInput) {
@@ -1614,6 +1755,36 @@
   // а для поиска по кириллическим меткам она не нужна.
   const TEXT_OPTS = { disableNormalization: true };
 
+  // PDF вне архива: тип определяется по надписи «Долговой ЕПД» на листах.
+  // Проверяем несколько первых страниц — надпись повторяется на каждой,
+  // но первые листы могут быть титульными.
+  const DEBT_EPD_RE = /Долговой\s+ЕПД/i;
+  const CURRENT_EPD_RE = /Текущ[а-яё]*\s+ЕПД/i;
+  const PAYMENT_DOC_RE = /Извещени|Квитанци/i;
+
+  // Проверка, что PDF вне архива — вообще платёжный документ ЕПД.
+  // Признаки: «Долговой ЕПД», «Текущий ЕПД», «Извещение» или «Квитанция».
+  async function detectBarePdfKind(pdf) {
+    const limit = Math.min(pdf.numPages, 5);
+    let debt = false, current = false, paymentDoc = false;
+    for (let p = 1; p <= limit; p++) {
+      let text = '';
+      try {
+        const page = await pdf.getPage(p);
+        const tc = await page.getTextContent(TEXT_OPTS);
+        text = tc.items.map(it => it.str).join(' ');
+        page.cleanup();
+      } catch (err) {
+        continue; // страницу не прочитать — проверяем следующую
+      }
+      if (DEBT_EPD_RE.test(text)) debt = true;
+      if (CURRENT_EPD_RE.test(text)) current = true;
+      if (PAYMENT_DOC_RE.test(text)) paymentDoc = true;
+      if (debt) break; // дальше тип уже не изменится
+    }
+    return { debt, valid: debt || current || paymentDoc };
+  }
+
   // Анализ страницы ЕПД по геометрии изображений (QR-коды) и тексту.
   // mode: 'payment' — обычная выгрузка (1 QR / 2 QR / долг по тексту),
   //       'debt'    — долговая выгрузка: важно только наличие QR-кода.
@@ -1891,11 +2062,12 @@
     // PDF вне архива: название может быть любым, маркеры типа не обязательны.
     // Для такого файла считаем только страницы, QR-коды, адреса, пустые листы.
     const isBarePdf = ext === 'pdf';
-    const archiveType = isBarePdf ? 'payment' : detectArchiveType(file.name);
+    let archiveType = isBarePdf ? 'payment' : detectArchiveType(file.name);
     if (!archiveType) {
       throw new Error('Файл не является выгрузкой платежных документов');
     }
-    const isDebtArchive = !isBarePdf && archiveType === 'debt';
+    // Для PDF вне архива тип уточняется по надписи «Долговой ЕПД» на листах
+    let isDebtArchive = !isBarePdf && archiveType === 'debt';
 
     // Метаданные архива известны сразу — нужны для потоковой детализации
     const periodMeta = extractPeriod(file.name);
@@ -1931,8 +2103,7 @@
 
     const pdfItems = extractedFiles.filter(i => i.name.toLowerCase().endsWith('.pdf'));
     const xlsItems = extractedFiles.filter(i => /\.(xlsx|xls|csv)$/i.test(i.name));
-    log(`«${file.name}»: тип — ${isDebtArchive ? 'долговой' : 'текущие/объединённые'}`);
-    log(`«${file.name}»: файлов ${extractedFiles.length} — PDF: ${pdfItems.length}, Excel: ${xlsItems.length}, прочих: ${extractedFiles.length - pdfItems.length - xlsItems.length}`);
+    log(`«${file.name}»: тип — ${isDebtArchive ? 'долговой' : 'текущие/объединённые'}`);    log(`«${file.name}»: файлов ${extractedFiles.length} — PDF: ${pdfItems.length}, Excel: ${xlsItems.length}, прочих: ${extractedFiles.length - pdfItems.length - xlsItems.length}`);
 
     let pdfFilesCount = 0;
     let totalPdfPages = 0;
@@ -1961,9 +2132,30 @@
         const workers = pdfWorkerCount(pages, rawBuffer.byteLength);
         log(`PDF «${item.name}» (архив «${file.name}»): страниц ${pages}, улиц ${streets}, домов ${houses}, потоков ${workers}`);
 
+        // PDF вне архива: проверяем, что это платёжный документ ЕПД,
+        // и определяем тип по надписи «Долговой ЕПД» на листах
+        if (isBarePdf) {
+          const kind = await detectBarePdfKind(pdf);
+          if (!kind.valid) {
+            await pdf.destroy();
+            const notEpd = new Error(`Файл «${item.name}» не является тиражом ЕПД.`);
+            notEpd.fileName = file.name;
+            throw notEpd;
+          }
+          // Тип для PDF вне архива определяется только по содержимому листов,
+          // маркеры в имени файла не учитываются
+          isDebtArchive = !!kind.debt;
+          archiveType = isDebtArchive ? 'debt' : 'payment';
+          if (isDebtArchive) {
+            log(`  PDF «${item.name}»: найдена надпись «Долговой ЕПД» — считаем как долговой (QR по листам не различаем)`, 'warn');
+          } else {
+            log(`  PDF «${item.name}»: надписи «Долговой ЕПД» нет — считаем как текущие/объединённые`);
+          }
+        }
+
         const startedAt = performance.now();
         const pagesInfo = await analyzePdfPages(pdf, pages, workers, rawBuffer, {
-          mode: isBarePdf ? 'bare' : (isDebtArchive ? 'debt' : 'payment'),
+          mode: isDebtArchive ? 'debt' : (isBarePdf ? 'bare' : 'payment'),
           // Адреса разбираем только если в PDF нет разделов/подразделов
           collectAddresses: streets === 0 && houses === 0,
           onProgress: (donePages, totalPages) => {
@@ -2038,10 +2230,10 @@
           addressAuto,
           archiveType,
           info: (addressAuto ? 'Улицы/дома подсчитаны в автоматическом режиме | ' : '') +
-            (isBarePdf
-              ? `1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty}`
-              : isDebtArchive
-                ? `QR есть: ${debtPagesCount} | Без QR: ${qr0} | Пустых: ${empty}`
+            (isDebtArchive
+              ? `QR есть: ${debtPagesCount} | Без QR: ${qr0} | Пустых: ${empty}`
+              : isBarePdf
+                ? `1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty}`
                 : `1 QR: ${qr1} | 2 QR: ${qr2} | Без QR: ${qr0} | Пустых: ${empty} | Долг: ${debtPagesCount}`),
           pages: {
             total: pages,
@@ -2059,6 +2251,7 @@
         // Потоковая детализация: строка появляется сразу после проверки файла
         if (hooks.onDetail) {
           hooks.onDetail(pdfDetail, {
+            archiveType,
             pdfFilesCount,
             totalPdfPages,
             totalStreets,
@@ -2291,6 +2484,13 @@
     document.getElementById('valHouses').textContent = rep.totalHouses;
     document.getElementById('valXlsRows').textContent = rep.totalXlsRows;
 
+    // PDF вне архива: период, округ/район и реестр не определяются — эти карточки скрываем.
+    // «Тип ЕПД» остаётся: для PDF он определяется по надписи «Долговой ЕПД» на листах.
+    const hideMeta = !!rep.bare;
+    document.getElementById('cardPeriod').style.display = hideMeta ? 'none' : '';
+    document.getElementById('cardArea').style.display = hideMeta ? 'none' : '';
+    document.getElementById('cardXlsRows').style.display = hideMeta ? 'none' : '';
+
     // Пометка об автоматическом подсчёте адресов (PDF без разделов и подразделов)
     const isAuto = !!rep.autoAddress;
     document.getElementById('noteStreets').style.display = isAuto ? '' : 'none';
@@ -2330,7 +2530,9 @@
   function renderSummaryBanner(rep, isSummary, isDebt) {
     const head = isSummary
       ? `Общая статистика · архивов: ${archiveReports.length}`
-      : `ID ${rep.taskId}${rep.okrug ? ` · ${rep.okrug} / ${rep.rayon}` : ''}`;
+      : (rep.bare
+        ? `PDF вне архива · ${rep.archive}`
+        : `ID ${rep.taskId}${rep.okrug ? ` · ${rep.okrug} / ${rep.rayon}` : ''}`);
 
     const total = isDebt ? rep.countDebt : (rep.countCurrent + rep.countMerged);
     const counts = `PDF: ${rep.pdfFilesCount} файл(ов), ${rep.totalPdfPages} стр. · `
@@ -2364,12 +2566,14 @@
         if (p.emptyPages.length) bareProblems.push(`пустые листы — стр. ${p.emptyPages.join(', ')}`);
       }
       checkBanner.className = 'check-banner';
-      checkBanner.innerHTML = `<strong>PDF вне архива — только просмотр</strong><br>`
+      const bareCounts = isDebt
+        ? `QR есть: ${rep.countDebt} · без QR: ${rep.totalQr0} · пустых: ${rep.totalEmpty}`
+        : `1 QR: ${rep.totalQr1} · 2 QR: ${rep.totalQr2} · без QR: ${rep.totalQr0} · пустых: ${rep.totalEmpty}`;
+      checkBanner.innerHTML = `<strong>PDF вне архива — только просмотр</strong> · тип: ${isDebt ? 'Долговые' : 'Текущие/Объединенные'}<br>`
         + (isSummary
           ? `Файлов: ${rep.bareArchives.length} — ${rep.bareArchives.join(', ')}<br>`
           : `${rep.archive}<br>`)
-        + `Страниц: ${rep.totalPdfPages} · 1 QR: ${rep.totalQr1} · 2 QR: ${rep.totalQr2} · `
-        + `без QR: ${rep.totalQr0} · пустых: ${rep.totalEmpty} · улиц: ${rep.totalStreets} · домов: ${rep.totalHouses}<br>`
+        + `Страниц: ${rep.totalPdfPages} · ${bareCounts} · улиц: ${rep.totalStreets} · домов: ${rep.totalHouses}<br>`
         + (bareProblems.length
           ? `<span class="banner-note">${bareProblems.join('<br>')}</span><br>`
           : '')
@@ -2619,7 +2823,8 @@
     const acceptedFiles = [];
     const rejectedFiles = [];
     for (const f of validFiles) {
-      const isPdf = f.name.split('.').pop().toLowerCase() === 'pdf';
+      const ext = f.name.split('.').pop().toLowerCase();
+      const isPdf = ext === 'pdf';
       const type = detectArchiveType(f.name);
       if (!type && !isPdf) {
         rejectedFiles.push(f.name);
@@ -2627,12 +2832,29 @@
       } else {
         acceptedFiles.push(f);
         if (isPdf && !type) {
-          log(`  тип «${f.name}»: PDF без маркера в имени — считается как текущие/объединённые (без реестра)`);
+          log(`  тип «${f.name}»: PDF без маркера в имени — тип определяется по содержимому листов`);
         } else {
           log(`  тип «${f.name}»: ${type === 'debt' ? 'долговой (_2_/_DOLGOVYE_)' : 'текущие/объединённые (_1_/_TEKUSHCHIE_)'}`);
         }
       }
     }
+
+    // Строка загруженных файлов: название + тип
+    renderLoadedFiles(validFiles.map(f => {
+      const ext = f.name.split('.').pop().toLowerCase();
+      const type = detectArchiveType(f.name);
+      if (ext === 'pdf') {
+        return { name: f.name, type: 'PDF · вне архива', kind: 'bare' };
+      }
+      if (!type) {
+        return { name: f.name, type: ext.toUpperCase() + ' · не выгрузка ЕПД', kind: 'err' };
+      }
+      return {
+        name: f.name,
+        type: ext.toUpperCase() + ' · ' + (type === 'debt' ? 'Долговые' : 'Текущие/Объединённые'),
+        kind: 'archive'
+      };
+    }));
 
     copyBtn.disabled = true;
     downloadCurrentBtn.disabled = true;
@@ -2674,6 +2896,8 @@
           onDetail: (detail, snap) => {
             liveReport.details.push(detail);
             Object.assign(liveReport, snap);
+            // Тип PDF вне архива определяется по содержимому — обновляем «живой» отчёт
+            if (snap.archiveType) liveReport.archiveType = snap.archiveType;
             liveReport.countCurrent = snap.totalQr1;
             liveReport.countMerged = snap.totalQr2;
             liveReport.totalEpd = snap.totalPdfPages - snap.totalEmpty;
@@ -2692,6 +2916,17 @@
           : `PDF ${report.pdfFilesCount}, страниц ${report.totalPdfPages} (пустых ${report.totalEmpty}), 1 QR ${report.totalQr1}, 2 QR ${report.totalQr2}, без QR ${report.totalQr0}, долг ${report.countDebt}, реестр ${report.totalXlsRows} стр.`;
         log(`Итог «${f.name}»: ${reportSummary}`, 'ok');
 
+        // Уточняем тип в строке загруженных файлов (для PDF — по содержимому листов)
+        const le = loadedEntries.find(e => e.name === f.name);
+        if (le) {
+          const typeLabel = report.archiveType === 'debt' ? 'Долговые' : 'Текущие/Объединённые';
+          le.type = report.bare
+            ? `PDF · ${typeLabel}`
+            : f.name.split('.').pop().toUpperCase() + ' · ' + typeLabel;
+          le.kind = report.bare ? 'bare' : 'archive';
+          renderLoadedFiles(loadedEntries, true);
+        }
+
         // Показываем результат сразу, не дожидаясь остальных архивов
         renderTabs();
         if (activeIndex === SUMMARY_INDEX) {
@@ -2706,14 +2941,35 @@
       console.error(err);
       log(`Ошибка обработки: ${err.message}`, 'err');
       resetProgress();
+      // Помечаем файл в строке загруженных как проблемный
+      const failedName = err.fileName;
+      if (failedName) {
+        const le = loadedEntries.find(e => e.name === failedName);
+        if (le) {
+          le.type = 'PDF · не тираж ЕПД';
+          le.kind = 'err';
+          renderLoadedFiles(loadedEntries, true);
+        }
+      }
       // Убираем незавершённый «живой» отчёт, чтобы не показывать неполные данные
       archiveReports = archiveReports.filter(r => !r.live);
       if (archiveReports.length) {
         renderTabs();
         renderActiveReport(archiveReports.length - 1);
         updateDownloadButtons();
+      } else {
+        // Ничего не разобрано — очищаем вкладки и таблицу, оставляем сообщение об ошибке
+        tabsBar.style.display = 'none';
+        tabsContainer.innerHTML = '';
+        detailsBody.innerHTML = '';
+        filesCountLabel.textContent = '0 файлов';
+        checkBanner.style.display = '';
+        checkBanner.className = 'check-banner err';
+        checkBanner.innerHTML = `<strong>⚠ ${err.message}</strong>`;
+        setResultsVisible(false);
+        checkBanner.style.display = '';
       }
-      alert('Ошибка: ' + err.message);
+      alert(err.message);
       return;
     }
 
