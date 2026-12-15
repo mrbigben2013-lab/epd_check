@@ -569,6 +569,39 @@
       border-color: var(--primary-hover);
       color: #fff;
     }
+    /* Вкладка архива + кнопка копирования ID задания */
+    .tab-item { display: inline-flex; align-items: stretch; }
+    .tab-item .tab-btn {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+      border-right: 0;
+    }
+    .tab-copy {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 8px;
+      border-radius: 0 6px 6px 0;
+      border: 1px solid var(--border);
+      background: #F8FAFC;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .tab-copy:hover:not(:disabled) { background: #EFF4F9; border-color: #C7D3E0; color: var(--primary); }
+    .tab-copy:active:not(:disabled) { background: #E3EBF3; }
+    .tab-item.active .tab-copy {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: #F1F7FD;
+    }
+    .tab-copy.copied,
+    .tab-item.active .tab-copy.copied {
+      color: #15803D;
+      border-color: #86D6A2;
+      background: #EAF8EF;
+    }
 
     .check-banner {
       padding: 14px 18px;
@@ -1128,6 +1161,7 @@
           <li><b>Округ и район</b> — по первым 3 цифрам кода в имени архива (справочник московских районов).</li>
           <li><b>ID задания</b> — второе 6-значное число в имени архива, не совпадающее с периодом. Если такого числа нет, берётся <b>10-значный номер</b> из названия архива.</li>
         </ul>
+        <p>В строке <b>«Архивы (ID задания)»</b> рядом с каждым номером есть кнопка <b>⧉</b> — она копирует ID задания в буфер обмена (у одиночного PDF копируется имя файла). Кнопка не переключает архив: для перехода нажмите на сам номер.</p>
       </section>
 
       <section class="help-sec">
@@ -2872,7 +2906,11 @@
 
   function setActiveTab(index) {
     document.querySelectorAll('#tabsContainer .tab-btn').forEach(btn => {
-      btn.classList.toggle('active', Number(btn.dataset.idx) === index);
+      const on = Number(btn.dataset.idx) === index;
+      btn.classList.toggle('active', on);
+      // Подсветка кнопки копирования синхронизирована с вкладкой
+      const wrap = btn.closest('.tab-item');
+      if (wrap) wrap.classList.toggle('active', on);
     });
     summaryTabBtn.classList.toggle('active', index === SUMMARY_INDEX);
   }
@@ -3547,17 +3585,75 @@
     });
   }
 
+  // Копирование ID задания из строки «Архивы (ID задания)».
+  // Clipboard API недоступен на file:// в части браузеров — есть запасной путь.
+  async function copyToClipboard(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) { /* переходим к запасному способу */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function renderTabs() {
     tabsBar.style.display = 'flex';
-    tabsContainer.innerHTML = archiveReports.map((rep, idx) => `
-      <button type="button" class="tab-btn ${idx === activeIndex ? 'active' : ''}" data-idx="${idx}" title="${rep.archive}">
-        ${rep.bare ? 'PDF: ' + rep.archive.replace(/\.pdf$/i, '').slice(0, 22) : rep.taskId}
-      </button>
-    `).join('');
+    tabsContainer.innerHTML = archiveReports.map((rep, idx) => {
+      const label = rep.bare
+        ? 'PDF: ' + rep.archive.replace(/\.pdf$/i, '').slice(0, 22)
+        : rep.taskId;
+      // У одиночного PDF ID задания нет — копируем имя файла
+      const copyValue = rep.bare ? rep.archive.replace(/\.pdf$/i, '') : rep.taskId;
+      const active = idx === activeIndex ? ' active' : '';
+      return `
+      <span class="tab-item${active}">
+        <button type="button" class="tab-btn${active}" data-idx="${idx}" title="${rep.archive}">
+          ${label}
+        </button>
+        <button type="button" class="tab-copy" data-copy="${idx}" data-value="${copyValue}"
+          title="Скопировать ${rep.bare ? 'имя файла' : 'ID задания'}"
+          aria-label="Скопировать ${rep.bare ? 'имя файла' : 'ID задания'}">⧉</button>
+      </span>
+    `;
+    }).join('');
 
     tabsContainer.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         renderActiveReport(Number(btn.dataset.idx));
+      });
+    });
+
+    tabsContainer.querySelectorAll('.tab-copy').forEach(btn => {
+      btn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        const rep = archiveReports[Number(btn.dataset.copy)];
+        if (!rep) return;
+        const value = btn.dataset.value || rep.taskId;
+        const ok = await copyToClipboard(value);
+        const prev = btn.textContent;
+        btn.textContent = ok ? '✓' : '✕';
+        btn.classList.toggle('copied', ok);
+        btn.title = ok ? `Скопировано: ${value}` : 'Не удалось скопировать';
+        setTimeout(() => {
+          btn.textContent = prev;
+          btn.classList.remove('copied');
+          btn.title = `Скопировать ${rep.bare ? 'имя файла' : 'ID задания'}`;
+        }, 1200);
       });
     });
   }
