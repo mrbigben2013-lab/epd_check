@@ -373,6 +373,71 @@
       flex-shrink: 0;
     }
 
+    /* Тумблер «Считать суммы» под кнопкой «Инструкция» */
+    .sum-toggle {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      position: relative;
+      padding: 8px 11px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      user-select: none;
+      transition: border-color .15s, background .15s;
+    }
+    .sum-toggle:hover { background: #F7FBFE; border-color: #C3DCF0; }
+    /* Чекбокс растянут на всю плашку: клик в любом месте переключает тумблер */
+    .sum-toggle input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .sum-toggle-track {
+      flex: 0 0 auto;
+      position: relative;
+      width: 34px;
+      height: 18px;
+      border-radius: 999px;
+      background: #D7DEE7;
+      transition: background .16s;
+    }
+    .sum-toggle-track::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+      transition: transform .16s;
+    }
+    .sum-toggle input:checked + .sum-toggle-track { background: var(--primary); }
+    .sum-toggle input:checked + .sum-toggle-track::after { transform: translateX(16px); }
+    .sum-toggle input:focus-visible + .sum-toggle-track { box-shadow: 0 0 0 2px rgba(0, 85, 165, .3); }
+    .sum-toggle-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.3;
+      text-align: left;
+    }
+    .sum-toggle-label small {
+      display: block;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: .02em;
+    }
+
     /* Окно инструкции */
     .help-modal { width: min(820px, 100%); }
     .help-body { padding: 20px 24px 28px; }
@@ -482,12 +547,19 @@
       cursor: pointer;
       font-variant-numeric: tabular-nums;
     }
-    .tab-btn:hover { background: #EFF4F9; border-color: #C7D3E0; }
+    /* :not(:disabled) — чтобы правило не перебивалось общим button:hover
+       и активная вкладка не становилась светлой с белым текстом */
+    .tab-btn:hover:not(:disabled) { background: #EFF4F9; border-color: #C7D3E0; color: var(--text); }
     .tab-btn.active {
       background: var(--primary);
       color: #fff;
       border-color: var(--primary);
       box-shadow: 0 1px 3px rgba(0, 85, 165, .3);
+    }
+    .tab-btn.active:hover:not(:disabled) {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+      color: #fff;
     }
 
     .check-banner {
@@ -678,7 +750,7 @@
       flex-shrink: 0;
       color: var(--muted);
     }
-    .modal-close:hover { background: #E8EEF5; color: var(--text); }
+    .modal-close:hover:not(:disabled) { background: #E8EEF5; color: var(--text); }
     .modal-body { padding: 18px 22px 22px; overflow-y: auto; }
     .page-group { margin-bottom: 16px; }
     .page-group:last-child { margin-bottom: 0; }
@@ -813,6 +885,14 @@
       <button type="button" class="help-btn" id="helpBtn" title="Как работает система">
         <span class="help-icon">?</span> Инструкция
       </button>
+      <label class="sum-toggle" for="sumToggle" title="Читать на листах ЕПД строку «Итого к оплате» и суммировать начисления">
+        <input type="checkbox" id="sumToggle" />
+        <span class="sum-toggle-track" aria-hidden="true"></span>
+        <span class="sum-toggle-label">
+          Считать суммы
+          <small>«Итого к оплате»</small>
+        </span>
+      </label>
     </div>
   </div>
 
@@ -930,6 +1010,24 @@
       </div>
       <div class="card-value" id="valXlsRows">0</div>
     </div>
+
+    <div class="card" id="cardAmount" style="display:none;">
+      <div class="card-header">
+        <span class="card-title">Сумма начислений</span>
+        <span class="card-pill">₽</span>
+      </div>
+      <div class="card-value text" id="valAmount">0,00</div>
+      <div class="card-note" id="noteAmount" style="display:none;">Итого к оплате</div>
+    </div>
+
+    <div class="card" id="cardAmountDebt" style="display:none;">
+      <div class="card-header">
+        <span class="card-title">Сумма начислений с учетом задолженности</span>
+        <span class="card-pill">₽</span>
+      </div>
+      <div class="card-value text" id="valAmountDebt">0,00</div>
+      <div class="card-note" id="noteAmountDebt" style="display:none;">Итого к оплате с учетом задолженности</div>
+    </div>
   </div>
 
   <div class="details-box" id="detailsBox" style="display:none;">
@@ -946,6 +1044,8 @@
             <th>Улицы</th>
             <th>Дома</th>
             <th>Страниц / Строк</th>
+            <th class="th-amount" id="thAmount" style="display:none;">Сумма начислений</th>
+            <th class="th-amount" id="thAmountDebt" style="display:none;">Сумма с учетом задолженности</th>
             <th>Детали</th>
           </tr>
         </thead>
@@ -996,6 +1096,7 @@
         <p>Набор карточек зависит от типа: для <b>текущих/объединённых</b> — «Тип ЕПД», «PDF-файлов», «ЕПД по страницам PDF», «Текущие», «Объединенные», «Итого ЕПД», «Улицы», «Дома»; для <b>долговых</b> — «Тип ЕПД», «PDF-файлов», «ЕПД по страницам PDF», «Долговые», «Улицы», «Дома». Карточки «Период», «Округ / Район» и «ЕПД по Реестру» для PDF вне архива не показываются.</p>
         <p>Файл принимается только если это тираж ЕПД: на первых листах должны быть значения <b>«ИЗВЕЩЕНИЕ»</b>, <b>«КВИТАНЦИЯ»</b> и <b>«ПЛАТЕЛЬЩИК»</b>, а также <b>«Долговой ЕПД»</b> или <b>«Текущий ЕПД»</b>. Если хотя бы одного значения нет, выводится ошибка «Файл не является тиражом ЕПД», и карточки не показываются.</p>
         <p>Под зоной загрузки есть строка <b>«Загруженные файлы»</b>: полное название файла и его тип в одну линию. Если файлов много, список прокручивается кнопками <b>‹</b> и <b>›</b> вправо и влево.</p>
+        <p>Под кнопкой <b>«Инструкция»</b> находится тумблер <b>«Считать суммы»</b> (строка «Итого к оплате»). Его можно переключить <b>до загрузки архивов</b>: при включённом тумблере на каждом листе читаются суммы начислений и появляются карточки «Сумма начислений» и «Сумма начислений с учетом задолженности» (см. п. 6). Выключенный тумблер — прежняя работа без чтения сумм: анализ идёт быстрее. Состояние тумблера запоминается в браузере.</p>
       </section>
 
       <section class="help-sec">
@@ -1003,7 +1104,7 @@
         <ul>
           <li><b>Период</b> — первое 6-значное число в имени архива в формате <code>ММГГГГ</code> (например, <code>112026</code> → ноябрь 2026).</li>
           <li><b>Округ и район</b> — по первым 3 цифрам кода в имени архива (справочник московских районов).</li>
-          <li><b>ID задания</b> — следующее 6-значное число, не совпадающее с периодом.</li>
+          <li><b>ID задания</b> — второе 6-значное число в имени архива, не совпадающее с периодом. Если такого числа нет, берётся <b>10-значный номер</b> из названия архива.</li>
         </ul>
       </section>
 
@@ -1046,8 +1147,18 @@
           <li><b>Без QR-кода</b>, <b>Пустые листы</b> — проблемные страницы (перечисляются в логе и подробном отчёте).</li>
           <li><b>Улицы</b>, <b>Дома</b> — из закладок или автоматически (см. п. 5).</li>
           <li><b>ЕПД по Реестру</b> — количество строк реестра Excel.</li>
+          <li><b>Сумма начислений</b> и <b>Сумма начислений с учетом задолженности</b> — только при включённом тумблере «Считать суммы» (см. п. 2).</li>
         </ul>
         <p><b>Итого ЕПД</b> для сверки = все страницы PDF минус пустые листы.</p>
+        <p><b>Суммы начислений.</b> При включённом тумблере «Считать суммы» система ищет на каждом листе строку <b>«Итого к оплате»</b> и суммирует значения по всем страницам архива:</p>
+        <ul>
+          <li>с листа берётся <b>только одна</b> сумма «Итого к оплате» — <b>нижняя</b>, если на странице таких надписей несколько;</li>
+          <li>в карточке <b>«Сумма начислений»</b> — сумма значений по каждому PDF-файлу из таблицы детализации;</li>
+          <li>в <b>текущих/объединённых</b> архивах «Итого к оплате» берётся со всех листов с QR-кодом — и с текущих (1 QR), и с листов с <b>задолженностью &gt; года</b>, и с объединённых (2 QR);</li>
+          <li>на объединённых листах (2 QR) отдельно читается верхняя строка <b>«Итого к оплате с учетом задолженности»</b> — она попадает в карточку <b>«Сумма начислений с учетом задолженности»</b>, которая показывается только для текущих/объединённых архивов;</li>
+          <li>в <b>долговых</b> архивах в «Сумму начислений» входят все листы с QR-кодом, включая задолженность &gt; года; карточка и колонка «с учетом задолженности» для долговых не выводится.</li>
+        </ul>
+        <p>В карточках и колонках указано, по скольким страницам найдены суммы. Если тумблер был выключен, суммы не читаются и карточки не показываются.</p>
       </section>
 
       <section class="help-sec">
@@ -1131,6 +1242,16 @@
   let archiveReports = [];
   let activeIndex = 0;
   let loadedEntries = [];
+  // Тумблер «Считать суммы»: читать ли «Итого к оплате» с листов ЕПД.
+  // Включается до загрузки архивов, значение сохраняется в браузере.
+  const sumToggle = document.getElementById('sumToggle');
+  let sumMode = false;
+  try {
+    sumMode = localStorage.getItem('epd-sum-mode') === '1';
+  } catch (err) {
+    sumMode = false;
+  }
+  if (sumToggle) sumToggle.checked = sumMode;
 
   // Полоса загруженных файлов: одна строка с прокруткой вправо/влево
   function updateLoadedFilesNav() {
@@ -1423,12 +1544,15 @@
   }
 
   // ID задания = второе шестизначное число в имени архива
-  // (берётся первое 6-значное число, не совпадающее с периодом)
+  // (берётся первое 6-значное число, не совпадающее с периодом).
+  // Если такого числа нет — берём 10-значный номер из названия архива.
   function extractTaskId(filename, periodCode) {
     const baseName = archiveBaseName(filename);
     const groups = digitGroups(baseName, 6);
     const rest = groups.filter(g => g !== periodCode);
     if (rest.length > 0) return rest[0];
+    const long = digitGroups(baseName, 10);
+    if (long.length > 0) return long[0];
     if (groups.length > 0) return groups[0];
     const digits = baseName.replace(/\D/g, '');
     return digits.slice(-6) || baseName;
@@ -1652,14 +1776,56 @@
 
   // Один проход по тексту страницы: строки, полный текст, признак долга и адреса.
   // withAddresses = false — адреса не разбираются (в PDF есть разделы, счёт по ним).
-  function analyzePageText(textContent, withAddresses = true) {
+  // withAmounts = true — дополнительно читаются суммы «Итого к оплате».
+  function analyzePageText(textContent, withAddresses = true, withAmounts = false) {
     const lines = buildPageLines(textContent);
     const fullText = lines.map(l => l.text).join(' ').replace(/\s+/g, ' ');
     return {
       fullText,
       debt: detectDebtInLines(lines, fullText),
-      addresses: withAddresses ? extractAddressesFromLines(lines) : []
+      addresses: withAddresses ? extractAddressesFromLines(lines) : [],
+      amounts: withAmounts ? extractPageAmounts(lines) : null
     };
+  }
+
+  // --- Суммы начислений -------------------------------------------------
+  // На листе ЕПД есть строка «Итого к оплате» (внизу) и, у объединённых
+  // листов с 2 QR-кодами, «Итого к оплате с учетом задолженности» (сверху).
+  const TOTAL_DUE_RE = /итого\s+к\s+оплате/i;
+  const TOTAL_DUE_DEBT_RE = /итого\s+к\s+оплате\s+с\s+уч[её]том\s+задолженности/i;
+  // Денежная сумма: «1 234,56», «1234.56», «1 234 567,89», «1234»
+  const MONEY_RE = /(\d{1,3}(?:[\s\u00A0]\d{3})+(?:[.,]\d{2})?|\d+(?:[.,]\d{2})?)(?!\d)/;
+
+  function parseMoney(text) {
+    if (!text) return null;
+    const m = text.match(MONEY_RE);
+    if (!m) return null;
+    const num = Number(m[1].replace(/[\s\u00A0]/g, '').replace(',', '.'));
+    return Number.isFinite(num) ? num : null;
+  }
+
+  // Суммы страницы. Строки идут сверху вниз, поэтому последнее найденное
+  // вхождение — нижнее: именно его и оставляем (одна сумма на страницу).
+  function extractPageAmounts(lines) {
+    const res = { amount: null, withDebt: null };
+    for (let i = 0; i < lines.length; i++) {
+      const text = lines[i].text;
+      if (!TOTAL_DUE_RE.test(text)) continue;
+      const withDebt = TOTAL_DUE_DEBT_RE.test(text);
+      // Сумма может стоять в той же строке или на следующей
+      let value = parseMoney(text.replace(TOTAL_DUE_DEBT_RE, '').replace(TOTAL_DUE_RE, ''));
+      if (value === null && i + 1 < lines.length) value = parseMoney(lines[i + 1].text);
+      if (value === null) continue;
+      if (withDebt) res.withDebt = value;
+      else res.amount = value;
+    }
+    return res;
+  }
+
+  // Формат суммы для карточек: «1 234 567,89 ₽»
+  function formatMoney(value) {
+    const num = Number(value) || 0;
+    return num.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽';
   }
 
   // Признак «Долг за предыдущие периоды» по уже собранным строкам:
@@ -1795,7 +1961,7 @@
   // kind: 'empty' — пустой лист, 'qr1' — 1 QR, 'qr2' — 2 QR,
   //       'qr0' — без QR-кода, 'qr' — есть QR (режим debt), 'none' — нет QR (режим debt),
   //       'error' — страницу не удалось прочитать.
-  async function analyzeEpdPageFast(page, mode = 'payment', collectAddresses = false) {
+  async function analyzeEpdPageFast(page, mode = 'payment', collectAddresses = false, collectAmounts = false) {
     // Режим 'bare' — одиночный PDF вне архива: нужны только QR-коды,
     // страницы, адреса, пустые листы и листы без QR. Долг не определяется.
     const isBare = mode === 'bare';
@@ -1806,19 +1972,23 @@
       const textStr = textContent.items.map(it => it.str).join(' ').trim();
       const hasPaymentBlock = PAYMENT_BLOCK_RE.test(textStr);
 
-      // Строки нужны только для адресов: если они не собираются — не разбираем текст
-      const addresses = collectAddresses && textStr.length
-        ? extractAddressesFromLines(buildPageLines(textContent))
-        : [];
+      // Строки нужны только для адресов и сумм: без них текст не разбираем
+      let addresses = [];
+      let amounts = null;
+      if (textStr.length && (collectAddresses || collectAmounts)) {
+        const lines = buildPageLines(textContent);
+        if (collectAddresses) addresses = extractAddressesFromLines(lines);
+        if (collectAmounts) amounts = extractPageAmounts(lines);
+      }
 
-      if (hasPaymentBlock) return { kind: 'qr', debt: false, addresses };
+      if (hasPaymentBlock) return { kind: 'qr', debt: false, addresses, amounts };
 
       // Нужен только факт наличия QR — выходим из разбора сразу после первого
       const gfx = await readPageGraphics(page, 1);
       if (textStr.length === 0 && gfx.allImagesCount === 0 && gfx.vectorOpsCount <= 2) {
-        return { kind: 'empty', debt: false, addresses };
+        return { kind: 'empty', debt: false, addresses, amounts };
       }
-      return { kind: gfx.qrCandidates.length > 0 ? 'qr' : 'none', debt: false, addresses };
+      return { kind: gfx.qrCandidates.length > 0 ? 'qr' : 'none', debt: false, addresses, amounts };
     }
 
     // Обычный режим: геометрия и текст читаются параллельно.
@@ -1831,29 +2001,32 @@
     const textStr = textContent.items.map(it => it.str).join(' ').trim();
 
     if (textStr.length === 0 && gfx.allImagesCount === 0 && gfx.vectorOpsCount <= 2) {
-      return { kind: 'empty', debt: false, addresses: [] };
+      return { kind: 'empty', debt: false, addresses: [], amounts: null };
     }
 
-    // Строки нужны для долга (слово «задолженность») и для адресов (метка «АДРЕС»).
-    // В режиме 'bare' долг не ищем — строки разбираются только ради адресов.
-    const needLines = (!isBare && /задолженност/i.test(textStr)) || (collectAddresses && /АДРЕС/i.test(textStr));
-    const textInfo = needLines ? analyzePageText(textContent, collectAddresses) : null;
+    // Строки нужны для долга (слово «задолженность»), для адресов (метка «АДРЕС»)
+    // и для сумм (строка «Итого к оплате»). В режиме 'bare' долг не ищем.
+    const needLines = (!isBare && /задолженност/i.test(textStr)) ||
+      (collectAddresses && /АДРЕС/i.test(textStr)) ||
+      collectAmounts;
+    const textInfo = needLines ? analyzePageText(textContent, collectAddresses, collectAmounts) : null;
     const addresses = textInfo ? textInfo.addresses : [];
+    const amounts = textInfo ? textInfo.amounts : null;
     const debt = isBare ? false : (textInfo ? textInfo.debt : false);
     const hasPaymentBlock = PAYMENT_BLOCK_RE.test(textStr);
     const qrCandidates = gfx.qrCandidates;
 
-    if (qrCandidates.length === 1) return { kind: 'qr1', debt, addresses };
-    if (qrCandidates.length >= 2) return { kind: 'qr2', debt: false, addresses };
+    if (qrCandidates.length === 1) return { kind: 'qr1', debt, addresses, amounts };
+    if (qrCandidates.length >= 2) return { kind: 'qr2', debt: false, addresses, amounts };
 
     if (hasPaymentBlock) {
       const hasTwoQrText = TWO_QR_TEXT_RE.test(textStr) && /с\s+учетом\s+задолженности/i.test(textStr);
       return hasTwoQrText
-        ? { kind: 'qr2', debt: false, addresses }
-        : { kind: 'qr1', debt, addresses };
+        ? { kind: 'qr2', debt: false, addresses, amounts }
+        : { kind: 'qr1', debt, addresses, amounts };
     }
 
-    return { kind: 'qr0', debt: false, addresses };
+    return { kind: 'qr0', debt: false, addresses, amounts };
   }
 
   // Опции открытия PDF, ускоряющие анализ: без FontFace, без авто-подгрузки,
@@ -1892,6 +2065,7 @@
   async function analyzePdfPages(mainPdf, numPages, workers, rawBuffer, hooks = {}) {
     const mode = hooks.mode || 'payment';
     const collectAddresses = !!hooks.collectAddresses;
+    const collectAmounts = !!hooks.collectAmounts;
     const result = {
       qr1Pages: [],
       qr2Pages: [],
@@ -1900,6 +2074,10 @@
       debtPages: [],
       qrPresentPages: [],
       errorPages: [],
+      amountPages: [],
+      amountWithDebtPages: [],
+      amountTotal: 0,
+      amountWithDebtTotal: 0,
       streetsSet: new Set(),
       housesSet: new Set()
     };
@@ -1930,7 +2108,7 @@
               pdf.getPage(q).then(async page => {
                 let res = { kind: 'error', debt: false };
                 try {
-                  res = await analyzeEpdPageFast(page, mode, collectAddresses);
+                  res = await analyzeEpdPageFast(page, mode, collectAddresses, collectAmounts);
                 } catch (pageErr) {
                   if (hooks.onPageError) hooks.onPageError(q, pageErr);
                 }
@@ -1945,6 +2123,24 @@
           const out = await Promise.all(tasks);
           for (const { q, res } of out) {
             done++;
+            // Сбор сумм: одна сумма «Итого к оплате» на страницу.
+            // В текущих/объединённых «Итого к оплате» берётся со всех листов с QR —
+            // и с текущих, и с листов с задолженностью > года, и с объединённых.
+            // Строка «Итого к оплате с учетом задолженности» учитывается только
+            // у объединённых листов (2 QR). В долговых она не используется вовсе.
+            if (res.amounts) {
+              const countsAmount = mode === 'debt'
+                ? res.kind === 'qr'
+                : (res.kind === 'qr1' || res.kind === 'qr2');
+              if (countsAmount && res.amounts.amount !== null) {
+                result.amountTotal += res.amounts.amount;
+                result.amountPages.push(q);
+              }
+              if (mode !== 'debt' && res.kind === 'qr2' && res.amounts.withDebt !== null) {
+                result.amountWithDebtTotal += res.amounts.withDebt;
+                result.amountWithDebtPages.push(q);
+              }
+            }
             // Сбор уникальных адресов
             if (res.addresses && res.addresses.length) {
               for (const addr of res.addresses) {
@@ -2062,6 +2258,8 @@
 
   async function processSingleArchive(file, fileIndex = 0, totalFiles = 1, hooks = {}) {
     const ext = file.name.split('.').pop().toLowerCase();
+    // Тумблер «Считать суммы»: читаем ли «Итого к оплате» с листов
+    const collectAmounts = sumMode;
     // PDF вне архива: название может быть любым, маркеры типа не обязательны.
     // Для такого файла считаем только страницы, QR-коды, адреса, пустые листы.
     const isBarePdf = ext === 'pdf';
@@ -2120,6 +2318,11 @@
     let xlsCurrent = 0;
     let xlsMerged = 0;
     let countDebt = 0;
+    // Суммы начислений читаются только при включённом тумблере «Считать суммы»
+    let totalAmount = 0;
+    let totalAmountWithDebt = 0;
+    let amountPagesCount = 0;
+    let amountWithDebtPagesCount = 0;
     const details = [];
 
     for (const item of extractedFiles) {
@@ -2162,6 +2365,8 @@
           mode: isDebtArchive ? 'debt' : (isBarePdf ? 'bare' : 'payment'),
           // Адреса разбираем только если в PDF нет разделов/подразделов
           collectAddresses: streets === 0 && houses === 0,
+          // Суммы читаем по тумблеру «Считать суммы»
+          collectAmounts,
           onProgress: (donePages, totalPages) => {
             // Единый индикатор: доля обработанных страниц по всем архивам
             const overall = ((fileIndex + donePages / totalPages) / totalFiles) * 100;
@@ -2217,6 +2422,10 @@
         totalQr0 += qr0;
         totalEmpty += empty;
         countDebt += debtPagesCount;
+        totalAmount += pagesInfo.amountTotal || 0;
+        totalAmountWithDebt += pagesInfo.amountWithDebtTotal || 0;
+        amountPagesCount += pagesInfo.amountPages ? pagesInfo.amountPages.length : 0;
+        amountWithDebtPagesCount += pagesInfo.amountWithDebtPages ? pagesInfo.amountWithDebtPages.length : 0;
 
         if (empPages.length) log(`  Пустые листы «${item.name}» (архив «${file.name}»): стр. ${empPages.join(', ')}`, 'warn');
         if (qr0Pages.length) log(`  Без QR-кода «${item.name}» (архив «${file.name}»): стр. ${qr0Pages.join(', ')}`, 'warn');
@@ -2233,6 +2442,11 @@
           houses: finalHouses,
           addressAuto,
           archiveType,
+          // Суммы начислений по файлу: null — тумблер был выключен
+          amount: collectAmounts ? (pagesInfo.amountTotal || 0) : null,
+          amountWithDebt: collectAmounts ? (pagesInfo.amountWithDebtTotal || 0) : null,
+          amountPages: collectAmounts ? (pagesInfo.amountPages || []).length : 0,
+          amountWithDebtPages: collectAmounts ? (pagesInfo.amountWithDebtPages || []).length : 0,
           info: (addressAuto ? 'Улицы/дома подсчитаны в автоматическом режиме | ' : '') +
             (isDebtArchive
               ? `QR есть: ${debtPagesCount} | Без QR: ${qr0} | Пустых: ${empty}`
@@ -2268,7 +2482,11 @@
             countDebt,
             totalXlsRows,
             xlsCurrent,
-            xlsMerged
+            xlsMerged,
+            totalAmount,
+            totalAmountWithDebt,
+            amountPagesCount,
+            amountWithDebtPagesCount
           });
         }
       } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
@@ -2333,7 +2551,11 @@
             countDebt,
             totalXlsRows,
             xlsCurrent,
-            xlsMerged
+            xlsMerged,
+            totalAmount,
+            totalAmountWithDebt,
+            amountPagesCount,
+            amountWithDebtPagesCount
           });
         }
       }
@@ -2374,6 +2596,12 @@
       // Итого ЕПД — все страницы PDF, кроме пустых листов
       totalEpd: totalPdfPages - totalEmpty,
       countDebt,
+      // Суммы начислений: собраны, только если был включён тумблер
+      amountsCollected: collectAmounts,
+      totalAmount,
+      totalAmountWithDebt,
+      amountPagesCount,
+      amountWithDebtPagesCount,
       details
     };
   }
@@ -2403,6 +2631,11 @@
       totalEpd: 0,
       countCurrent: 0,
       countMerged: 0,
+      amountsCollected: false,
+      totalAmount: 0,
+      totalAmountWithDebt: 0,
+      amountPagesCount: 0,
+      amountWithDebtPagesCount: 0,
       archiveType: 'payment',
       details: []
     };
@@ -2421,6 +2654,11 @@
       agg.xlsMerged += r.xlsMerged;
       agg.countDebt += r.countDebt;
       agg.totalEpd += r.totalEpd;
+      agg.totalAmount += r.totalAmount || 0;
+      agg.totalAmountWithDebt += r.totalAmountWithDebt || 0;
+      agg.amountPagesCount += r.amountPagesCount || 0;
+      agg.amountWithDebtPagesCount += r.amountWithDebtPagesCount || 0;
+      if (r.amountsCollected) agg.amountsCollected = true;
       r.details.forEach(d => agg.details.push({ ...d, archive: r.archive, taskId: r.taskId }));
     }
     agg.countCurrent = agg.totalQr1;
@@ -2488,6 +2726,29 @@
     document.getElementById('valHouses').textContent = rep.totalHouses;
     document.getElementById('valXlsRows').textContent = rep.totalXlsRows;
 
+    // Суммы начислений: карточки видны, только если суммы читались
+    // при обработке (тумблер «Считать суммы» был включён).
+    // В карточке — сумма значений по каждому PDF-файлу из таблицы детализации.
+    // В долговых «с учетом задолженности» не выводится: там вся сумма идёт
+    // в «Сумма начислений», включая задолженность > года.
+    const showAmounts = !!rep.amountsCollected;
+    const pdfDetails = rep.details.filter(d => d.type === 'PDF');
+    const sumAmount = pdfDetails.reduce((s, d) => s + (d.amount || 0), 0);
+    const sumAmountWithDebt = pdfDetails.reduce((s, d) => s + (d.amountWithDebt || 0), 0);
+    const sumAmountPages = pdfDetails.reduce((s, d) => s + (d.amountPages || 0), 0);
+    const sumAmountWithDebtPages = pdfDetails.reduce((s, d) => s + (d.amountWithDebtPages || 0), 0);
+    const cardAmountEl = document.getElementById('cardAmount');
+    const cardAmountDebtEl = document.getElementById('cardAmountDebt');
+    cardAmountEl.style.display = showAmounts ? '' : 'none';
+    cardAmountDebtEl.style.display = (showAmounts && !isDebt && sumAmountWithDebtPages > 0) ? '' : 'none';
+    document.getElementById('valAmount').textContent = formatMoney(sumAmount);
+    document.getElementById('valAmountDebt').textContent = formatMoney(sumAmountWithDebt);
+    document.getElementById('noteAmount').textContent = isDebt
+      ? `Итого к оплате · файлов: ${pdfDetails.length} (включая задолженность > года)`
+      : `Итого к оплате · страниц с суммой: ${sumAmountPages}`;
+    document.getElementById('noteAmountDebt').textContent =
+      `С учетом задолженности · страниц с суммой: ${sumAmountWithDebtPages}`;
+
     // PDF вне архива: период, округ/район и реестр не определяются — эти карточки скрываем.
     // «Тип ЕПД» остаётся: для PDF он определяется по надписи «Долговой ЕПД» на листах.
     const hideMeta = !!rep.bare;
@@ -2507,6 +2768,12 @@
         : `Детализация по файлам (ID ${rep.taskId} — ${rep.archive})`);
     filesCountLabel.textContent = `${rep.details.length} файлов`;
 
+    // Колонки сумм в таблице — только если суммы читались при обработке.
+    // В долговых колонка «с учетом задолженности» не показывается.
+    const showWithDebt = showAmounts && !isDebt;
+    document.getElementById('thAmount').style.display = showAmounts ? '' : 'none';
+    document.getElementById('thAmountDebt').style.display = showWithDebt ? '' : 'none';
+
     detailsContext = [];
     detailsBody.innerHTML = rep.details.map(d => {
       const archive = d.archive || rep.archive;
@@ -2514,6 +2781,21 @@
       const idx = detailsContext.push({ name: d.name, pages: d.pages, archive, taskId }) - 1;
       const clickable = d.pages ? ` class="row-clickable" data-det="${idx}"` : '';
       const hint = d.pages ? '<span class="row-hint">подробно ›</span>' : '';
+      // Суммы по файлу: пусто, если файл — реестр или суммы не читались
+      let amountCells = '';
+      if (showAmounts) {
+        const mainPages = d.amountPages ? ` <span class="row-hint">${d.amountPages} стр.</span>` : '';
+        const mainVal = d.amount == null ? '—' : `<strong>${formatMoney(d.amount)}</strong>${mainPages}`;
+        amountCells = `<td>${mainVal}</td>`;
+        if (showWithDebt) {
+          const debtPages = d.amountWithDebtPages ? ` <span class="row-hint">${d.amountWithDebtPages} стр.</span>` : '';
+          // Файл без строк «с учетом задолженности» — прочерк, а не ноль
+          const debtVal = d.amountWithDebtPages
+            ? `${formatMoney(d.amountWithDebt || 0)}${debtPages}`
+            : '—';
+          amountCells += `<td>${debtVal}</td>`;
+        }
+      }
       return `
       <tr${clickable}>
         <td>${d.name}${hint}</td>
@@ -2521,6 +2803,7 @@
         <td>${d.streets ?? '—'}${d.addressAuto ? ' <span class="row-hint" title="Подсчитано в автоматическом режиме">авто*</span>' : ''}</td>
         <td>${d.houses ?? '—'}${d.addressAuto ? ' <span class="row-hint" title="Подсчитано в автоматическом режиме">авто*</span>' : ''}</td>
         <td><strong>${d.count}</strong></td>
+        ${amountCells}
         <td>${d.info}</td>
       </tr>`;
     }).join('');
@@ -2800,6 +3083,11 @@
       countMerged: 0,
       totalEpd: 0,
       countDebt: 0,
+      amountsCollected: sumMode,
+      totalAmount: 0,
+      totalAmountWithDebt: 0,
+      amountPagesCount: 0,
+      amountWithDebtPagesCount: 0,
       details: []
     };
   }
@@ -3025,6 +3313,17 @@
     if (e.target === helpModal) helpModal.classList.remove('open');
   });
 
+  // Тумблер «Считать суммы» доступен до загрузки архивов и влияет на следующий анализ.
+  // Состояние запоминается в браузере.
+  if (sumToggle) {
+    sumToggle.addEventListener('change', () => {
+      sumMode = sumToggle.checked;
+      try {
+        localStorage.setItem('epd-sum-mode', sumMode ? '1' : '0');
+      } catch (err) { /* приватный режим — просто не запоминаем */ }
+    });
+  }
+
   function renderTabs() {
     tabsBar.style.display = 'flex';
     tabsContainer.innerHTML = archiveReports.map((rep, idx) => `
@@ -3063,8 +3362,8 @@
     setTimeout(() => (copyBtn.textContent = orig), 2000);
   });
 
-  function detailsHeader() {
-    return [
+  function detailsHeader(includeAmounts = false, includeWithDebt = false) {
+    const cols = [
       'Проверка',
       'Округ', 'Район', 'ID задания', 'Архив', 'Файл', 'Тип',
       'Улицы', 'Дома', 'Подсчёт адресов',
@@ -3082,12 +3381,19 @@
       'Страницы с ошибками',
       'Несоответствия (страницы)'
     ];
+    // Суммы начислений по каждому файлу — только если тумблер «Считать суммы» был включён.
+    // В долговых выгрузках колонки «с учетом задолженности» нет: вся сумма уже в первой.
+    if (includeAmounts) {
+      cols.push('Сумма начислений');
+      if (includeWithDebt) cols.push('Сумма с учетом задолженности');
+    }
+    return cols;
   }
 
   // Детализация для выгрузки: страницы по категориям, проверка соответствия
   // и списки страниц без QR / пустых / с задолженностью / с ошибками.
-  function buildDetailsRows(reports) {
-    const header = detailsHeader();
+  function buildDetailsRows(reports, includeAmounts = false, includeWithDebt = false) {
+    const header = detailsHeader(includeAmounts, includeWithDebt);
     const rows = [header];
 
     for (const rep of reports) {
@@ -3119,7 +3425,7 @@
           }
           const ok = sum === total && missing.length === 0;
 
-          rows.push([
+          const row = [
             ok ? 'ОК' : `Расхождение: ${total - sum}`,
             rep.okrug, rep.rayon, rep.taskId, rep.archive, d.name, 'PDF',
             d.streets ?? '', d.houses ?? '',
@@ -3137,9 +3443,16 @@
             p.debtPages.join(', ') || '—',
             p.errorPages.join(', ') || '—',
             missing.length ? `${missing.join(', ')} (${missing.length})` : 'нет'
-          ]);
+          ];
+          if (includeAmounts) {
+            row.push(d.amount == null ? '' : Number(d.amount.toFixed(2)));
+            if (includeWithDebt) {
+              row.push(d.amountWithDebtPages ? Number((d.amountWithDebt || 0).toFixed(2)) : '');
+            }
+          }
+          rows.push(row);
         } else {
-          rows.push([
+          const row = [
             '',
             rep.okrug, rep.rayon, rep.taskId, rep.archive, d.name, d.type,
             '', '',
@@ -3148,7 +3461,12 @@
             '', '', '', '', '', '',
             '',
             '', '', '', '', ''
-          ]);
+          ];
+          if (includeAmounts) {
+            row.push('');
+            if (includeWithDebt) row.push('');
+          }
+          rows.push(row);
         }
       }
     }
@@ -3254,7 +3572,7 @@
     applySheetStyles(wsSummary, summaryData);
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Текущие и объединенные');
 
-    const detailsData = buildDetailsRows(paymentReports);
+    const detailsData = buildDetailsRows(paymentReports, paymentReports.some(r => r.amountsCollected), true);
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
     wsDetails['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
     applySheetStyles(wsDetails, detailsData, { checkCol: DETAILS_CHECK_COL, noWrapCols: [DETAILS_DEBT_COL] });
@@ -3295,7 +3613,7 @@
     applySheetStyles(wsSummary, summaryData);
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Долговые');
 
-    const detailsData = buildDetailsRows(debtReports);
+    const detailsData = buildDetailsRows(debtReports, debtReports.some(r => r.amountsCollected));
     const wsDetails = XLSX.utils.aoa_to_sheet(detailsData);
     wsDetails['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
     applySheetStyles(wsDetails, detailsData, { checkCol: DETAILS_CHECK_COL, noWrapCols: [DETAILS_DEBT_COL] });
