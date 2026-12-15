@@ -1178,7 +1178,7 @@
           <li>с листа берётся <b>только одна</b> сумма «Итого к оплате» — <b>нижняя</b>, если на странице таких надписей несколько;</li>
           <li>в карточке <b>«Сумма начислений»</b> — сумма значений по каждому PDF-файлу из таблицы детализации;</li>
           <li>в <b>текущих/объединённых</b> архивах «Итого к оплате» берётся со всех листов с QR-кодом — и с текущих (1 QR), и с листов с <b>задолженностью &gt; года</b>, и с объединённых (2 QR);</li>
-          <li><b>«Сумма начислений с учетом задолженности»</b> = все «Итого к оплате» + все значения под надписью <b>«Сумма задолженности»</b>. Эта надпись есть только у <b>объединённых ЕПД</b>, поэтому карточка показывается, только если такие листы в архивах были; в долговых архивах она не выводится;</li>
+          <li><b>«Сумма начислений с учетом задолженности»</b>: у <b>объединённого ЕПД</b> (2 QR) берётся значение ячейки <b>«Итого к оплате с учетом задолженности»</b>, у <b>текущего</b> — обычное «Итого к оплате». Все значения складываются: карточка показывает общую сумму по файлам и архиву. Она выводится, только если в архивах были объединённые листы; в долговых архивах — не выводится;</li>
           <li>в <b>долговых</b> архивах в «Сумму начислений» входят все листы с QR-кодом, включая задолженность &gt; года; карточка и колонка «с учетом задолженности» для долговых не выводится.</li>
         </ul>
         <p>В карточках и колонках указано, по скольким страницам найдены суммы. Если тумблер был выключен, суммы не читаются и карточки не показываются.</p>
@@ -1827,7 +1827,8 @@
   // На каждом листе внизу есть строка «Итого к оплате».
   // У объединённых ЕПД (2 QR) сверху дополнительно стоит надпись
   // «Сумма задолженности», под которой находится сумма долга.
-  // «Сумма начислений с учетом задолженности» = все «Итого к оплате» + все такие долги.
+  // «Сумма начислений с учетом задолженности» = у объединённых ЕПД значение
+  // ячейки «Итого к оплате с учетом задолженности», у текущих — «Итого к оплате».
   const TOTAL_DUE_RE = /итого\s+к\s+оплате/i;
   const TOTAL_DUE_DEBT_RE = /итого\s+к\s+оплате\s+с\s+уч[её]том\s+задолженности/i;
   const DEBT_SUM_RE = /сумма\s+задолженности/i;
@@ -2221,27 +2222,33 @@
             // Сбор сумм: одна сумма «Итого к оплате» на страницу.
             // В текущих/объединённых «Итого к оплате» берётся со всех листов с QR —
             // и с текущих, и с листов с задолженностью > года, и с объединённых.
-            // Долг («Сумма задолженности») есть только у объединённых листов;
-            // он прибавляется к сумме начислений отдельной карточкой.
-            // В долговых архивах долг отдельно не выделяется.
+            // «Сумма с учетом задолженности» считается отдельно: у объединённого
+            // листа — ячейка «Итого к оплате с учетом задолженности», у текущего —
+            // «Итого к оплате». В долговых архивах вторая сумма не ведётся.
             if (res.amounts) {
               const countsAmount = mode === 'debt'
                 ? res.kind === 'qr'
                 : (res.kind === 'qr1' || res.kind === 'qr2');
-              if (countsAmount && res.amounts.amount !== null) {
-                result.amountTotal += res.amounts.amount;
-                result.amountPages.push(q);
-              }
-              if (mode !== 'debt' && countsAmount) {
-                // Долг: значение под «Сумма задолженности», иначе — разница
-                // строки «Итого к оплате с учетом задолженности» и «Итого к оплате»
-                let debt = res.amounts.debt;
-                if (debt === null && res.amounts.withDebtValue !== null) {
-                  debt = Math.max(0, res.amounts.withDebtValue - (res.amounts.amount || 0));
+              if (countsAmount) {
+                const main = res.amounts.amount;
+                if (main !== null) {
+                  result.amountTotal += main;
+                  result.amountPages.push(q);
                 }
-                if (debt !== null) {
-                  result.debtSumTotal += debt;
-                  result.amountWithDebtPages.push(q);
+                if (mode !== 'debt') {
+                  // «Сумма с учетом задолженности»: у объединённого ЕПД берём
+                  // ячейку «Итого к оплате с учетом задолженности», у текущего —
+                  // «Итого к оплате». Итог = сумма этих значений по всем листам.
+                  const withDebt = res.amounts.withDebtValue !== null
+                    ? res.amounts.withDebtValue
+                    : main;
+                  if (withDebt !== null) result.amountWithDebtTotal += withDebt;
+                  // Страницы с явной ячейкой «Итого к оплате с учетом задолженности»
+                  if (res.amounts.withDebtValue !== null) {
+                    result.amountWithDebtPages.push(q);
+                  }
+                  // Справочно для консоли: значение под «Сумма задолженности»
+                  if (res.amounts.debt !== null) result.debtSumTotal += res.amounts.debt;
                 }
               }
             }
@@ -2282,8 +2289,9 @@
       }
     }));
 
-    // Сумма с учетом задолженности = все «Итого к оплате» + все суммы долга
-    result.amountWithDebtTotal = result.amountTotal + result.debtSumTotal;
+    // «Сумма с учетом задолженности» накоплена постранично:
+    // объединённые ЕПД — из ячейки «Итого к оплате с учетом задолженности»,
+    // текущие — из «Итого к оплате».
 
     // Сортируем только массивы страниц (Set-коллекции адресов не трогаем)
     for (const key of Object.keys(result)) {
@@ -2548,8 +2556,8 @@
           log(`  Суммы «${item.name}»: «Итого к оплате» ${formatMoney(pagesInfo.amountTotal || 0)}`
             + ` (страниц ${pagesInfo.amountPages.length})`, 'ok');
           if (!isDebtArchive) {
-            log(`  Суммы «${item.name}»: «Сумма задолженности» ${formatMoney(pagesInfo.debtSumTotal || 0)}`
-              + ` (страниц ${pagesInfo.amountWithDebtPages.length}) → с учетом задолженности ${formatMoney(pagesInfo.amountWithDebtTotal || 0)}`, 'ok');
+            log(`  Суммы «${item.name}»: «Итого к оплате с учетом задолженности» ${formatMoney(pagesInfo.amountWithDebtTotal || 0)}`
+              + ` (страниц с этой строкой ${pagesInfo.amountWithDebtPages.length}; долг по «Сумма задолженности» ${formatMoney(pagesInfo.debtSumTotal || 0)})`, 'ok');
           }
         }
 
@@ -2862,28 +2870,30 @@
     // Суммы начислений: карточки видны, только если суммы читались
     // при обработке (тумблер «Считать суммы» был включён).
     // В карточке — сумма значений по каждому PDF-файлу из таблицы детализации.
-    // «С учетом задолженности» = все «Итого к оплате» + все суммы под надписью
-    // «Сумма задолженности» (надпись есть только у объединённых ЕПД),
-    // поэтому карточка показывается, только если такие листы в архивах были.
-    // В долговых «с учетом задолженности» не выводится: там вся сумма идёт
+    // «Сумма начислений» = «Итого к оплате» по всем листам.
+    // «Сумма с учетом задолженности» = по объединённым ЕПД значение ячейки
+    // «Итого к оплате с учетом задолженности», по текущим — «Итого к оплате»,
+    // всё суммируется. Вторая карточка показывается, только если в архивах
+    // были объединённые ЕПД. В долговых она не выводится: там вся сумма идёт
     // в «Сумма начислений», включая задолженность > года.
     const showAmounts = !!rep.amountsCollected;
     const pdfDetails = rep.details.filter(d => d.type === 'PDF');
     const sumAmount = pdfDetails.reduce((s, d) => s + (d.amount || 0), 0);
-    const sumDebt = pdfDetails.reduce((s, d) => s + (d.debtSum || 0), 0);
+    const sumAmountWithDebt = pdfDetails.reduce((s, d) => s + (d.amountWithDebt || 0), 0);
     const sumAmountPages = pdfDetails.reduce((s, d) => s + (d.amountPages || 0), 0);
-    const hasMergedDebt = pdfDetails.some(d => (d.amountWithDebtPages || 0) > 0);
+    const sumWithDebtPages = pdfDetails.reduce((s, d) => s + (d.amountWithDebtPages || 0), 0);
+    const hasMergedDebt = sumWithDebtPages > 0;
     const cardAmountEl = document.getElementById('cardAmount');
     const cardAmountDebtEl = document.getElementById('cardAmountDebt');
     cardAmountEl.style.display = showAmounts ? '' : 'none';
     cardAmountDebtEl.style.display = (showAmounts && !isDebt && hasMergedDebt) ? '' : 'none';
     document.getElementById('valAmount').textContent = formatMoney(sumAmount);
-    document.getElementById('valAmountDebt').textContent = formatMoney(sumAmount + sumDebt);
+    document.getElementById('valAmountDebt').textContent = formatMoney(sumAmountWithDebt);
     document.getElementById('noteAmount').textContent = isDebt
       ? `Итого к оплате · файлов: ${pdfDetails.length} (включая задолженность > года)`
       : `Итого к оплате · страниц с суммой: ${sumAmountPages}`;
     document.getElementById('noteAmountDebt').textContent =
-      `Итого к оплате + сумма задолженности: ${formatMoney(sumDebt)}`;
+      `Итого к оплате + объединённые с задолженностью · страниц с этой строкой: ${sumWithDebtPages}`;
 
     // PDF вне архива: период, округ/район и реестр не определяются — эти карточки скрываем.
     // «Тип ЕПД» остаётся: для PDF он определяется по надписи «Долговой ЕПД» на листах.
@@ -2925,10 +2935,11 @@
         amountCells = `<td>${mainVal}</td>`;
         if (showWithDebt) {
           const debtPages = d.amountWithDebtPages ? ` <span class="row-hint">${d.amountWithDebtPages} стр.</span>` : '';
-          // Файл без строк «с учетом задолженности» — прочерк, а не ноль
-          const debtVal = d.amountWithDebtPages
-            ? `${formatMoney(d.amountWithDebt || 0)}${debtPages}`
-            : '—';
+          // Сумма файла: у объединённых листов — «Итого к оплате с учетом
+          // задолженности», у текущих — «Итого к оплате»
+          const debtVal = d.amountWithDebt == null
+            ? '—'
+            : `${formatMoney(d.amountWithDebt)}${debtPages}`;
           amountCells += `<td>${debtVal}</td>`;
         }
       }
@@ -3648,7 +3659,9 @@
           if (includeAmounts) {
             row.push(d.amount == null ? '' : Number(d.amount.toFixed(2)));
             if (includeWithDebt) {
-              row.push(d.amountWithDebtPages ? Number((d.amountWithDebt || 0).toFixed(2)) : '');
+              // «Итого к оплате с учетом задолженности» (объединённые)
+              // либо «Итого к оплате» (текущие)
+              row.push(d.amountWithDebt == null ? '' : Number(d.amountWithDebt.toFixed(2)));
             }
           }
           rows.push(row);
