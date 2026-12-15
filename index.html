@@ -1806,15 +1806,40 @@
 
   // Суммы страницы. Строки идут сверху вниз, поэтому последнее найденное
   // вхождение — нижнее: именно его и оставляем (одна сумма на страницу).
+  // На реальных листах подпись часто разбита на две строки
+  // («Итого к оплате с учетом» / «задолженности 5 000,00»), поэтому метка
+  // распознаётся по окну из текущей и двух следующих строк.
   function extractPageAmounts(lines) {
-    const res = { amount: null, withDebt: null };
+    const res = { amount: null, withDebt: null, withDebtPhrase: false };
     for (let i = 0; i < lines.length; i++) {
       const text = lines[i].text;
       if (!TOTAL_DUE_RE.test(text)) continue;
-      const withDebt = TOTAL_DUE_DEBT_RE.test(text);
-      // Сумма может стоять в той же строке или на следующей
+
+      // Метка «с учетом задолженности» — в этой строке или в продолжении
+      let phrase = text;
+      let withDebt = TOTAL_DUE_DEBT_RE.test(phrase);
+      if (!withDebt) {
+        for (let k = 1; k <= 2 && i + k < lines.length; k++) {
+          const next = lines[i + k].text;
+          if (TOTAL_DUE_RE.test(next)) break; // началась другая графа
+          phrase += ' ' + next;
+          if (TOTAL_DUE_DEBT_RE.test(phrase)) { withDebt = true; break; }
+        }
+      }
+      if (withDebt) res.withDebtPhrase = true;
+
+      // Значение: сначала в этой строке, затем в ближайших следующих,
+      // пропуская строки с другими метками (например «Долг за предыдущие периоды»)
       let value = parseMoney(text.replace(TOTAL_DUE_DEBT_RE, '').replace(TOTAL_DUE_RE, ''));
-      if (value === null && i + 1 < lines.length) value = parseMoney(lines[i + 1].text);
+      if (value === null) {
+        for (let k = 1; k <= 2 && i + k < lines.length; k++) {
+          const next = lines[i + k].text;
+          if (TOTAL_DUE_RE.test(next)) break;
+          if (/долг\s+за\s+предыдущ|итого\s+к\s+оплате|сумма\s+задолженности/i.test(next)) break;
+          value = parseMoney(next);
+          if (value !== null) break;
+        }
+      }
       if (value === null) continue;
       if (withDebt) res.withDebt = value;
       else res.amount = value;
@@ -2076,6 +2101,7 @@
       errorPages: [],
       amountPages: [],
       amountWithDebtPages: [],
+      withDebtPhrasePages: [],
       amountTotal: 0,
       amountWithDebtTotal: 0,
       streetsSet: new Set(),
@@ -2126,8 +2152,8 @@
             // Сбор сумм: одна сумма «Итого к оплате» на страницу.
             // В текущих/объединённых «Итого к оплате» берётся со всех листов с QR —
             // и с текущих, и с листов с задолженностью > года, и с объединённых.
-            // Строка «Итого к оплате с учетом задолженности» учитывается только
-            // у объединённых листов (2 QR). В долговых она не используется вовсе.
+            // Строка «Итого к оплате с учетом задолженности» учитывается на листах
+            // с QR (обычно это объединённые листы, 2 QR). В долговых она не используется.
             if (res.amounts) {
               const countsAmount = mode === 'debt'
                 ? res.kind === 'qr'
@@ -2136,9 +2162,12 @@
                 result.amountTotal += res.amounts.amount;
                 result.amountPages.push(q);
               }
-              if (mode !== 'debt' && res.kind === 'qr2' && res.amounts.withDebt !== null) {
-                result.amountWithDebtTotal += res.amounts.withDebt;
-                result.amountWithDebtPages.push(q);
+              if (mode !== 'debt' && res.amounts.withDebtPhrase) {
+                result.withDebtPhrasePages.push(q);
+                if (res.amounts.withDebt !== null) {
+                  result.amountWithDebtTotal += res.amounts.withDebt;
+                  result.amountWithDebtPages.push(q);
+                }
               }
             }
             // Сбор уникальных адресов
@@ -2426,6 +2455,18 @@
         totalAmountWithDebt += pagesInfo.amountWithDebtTotal || 0;
         amountPagesCount += pagesInfo.amountPages ? pagesInfo.amountPages.length : 0;
         amountWithDebtPagesCount += pagesInfo.amountWithDebtPages ? pagesInfo.amountWithDebtPages.length : 0;
+
+        // Диагностика сумм: видно, что нашлось на листах и на каких страницах
+        if (collectAmounts) {
+          const withDebtPhrase = pagesInfo.withDebtPhrasePages || [];
+          log(`  Суммы «${item.name}»: «Итого к оплате» ${formatMoney(pagesInfo.amountTotal || 0)}`
+            + ` (страниц ${pagesInfo.amountPages.length}), «с учетом задолженности» ${formatMoney(pagesInfo.amountWithDebtTotal || 0)}`
+            + ` (страниц ${pagesInfo.amountWithDebtPages.length})`, 'ok');
+          if (withDebtPhrase.length > pagesInfo.amountWithDebtPages.length) {
+            const noValue = withDebtPhrase.filter(p => !pagesInfo.amountWithDebtPages.includes(p));
+            log(`  Внимание «${item.name}»: надпись «с учетом задолженности» есть, но сумма не распознана — стр. ${noValue.join(', ')}`, 'warn');
+          }
+        }
 
         if (empPages.length) log(`  Пустые листы «${item.name}» (архив «${file.name}»): стр. ${empPages.join(', ')}`, 'warn');
         if (qr0Pages.length) log(`  Без QR-кода «${item.name}» (архив «${file.name}»): стр. ${qr0Pages.join(', ')}`, 'warn');
