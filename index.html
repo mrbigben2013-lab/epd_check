@@ -1830,8 +1830,19 @@
   // «Сумма начислений с учетом задолженности» = у объединённых ЕПД значение
   // ячейки «Итого к оплате с учетом задолженности», у текущих — «Итого к оплате».
   const TOTAL_DUE_RE = /итого\s+к\s+оплате/i;
-  const TOTAL_DUE_DEBT_RE = /итого\s+к\s+оплате\s+с\s+уч[её]том\s+задолженности/i;
+  // Допускаем скобки/двоеточия между «оплате» и «с учетом»: метка на листе
+  // может выглядеть как «Итого к оплате (с учетом задолженности)».
+  const TOTAL_DUE_DEBT_RE = /итого\s+к\s+оплате[\s,;:.()«»-]{0,6}с\s+уч[её]том\s+задолженности/i;
   const DEBT_SUM_RE = /сумма\s+задолженности/i;
+  // Обрывки метки «с учетом задолженности», разбитой на несколько строк
+  const WITH_DEBT_HINT_RE = /(?:с\s+уч[её]том|задолженност)/i;
+  // Строка, в которой есть только число (и, возможно, знак валюты)
+  const NUMERIC_ONLY_RE = /^[\s\u00A0\d.,₽]+$/;
+  // Нормализация метки: убираем скобки и лишние пробелы, чтобы фраза
+  // «Итого к оплате (с учетом задолженности)» сравнивалась как одна строка.
+  function normLabel(s) {
+    return String(s || '').replace(/[()«»"]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
   // Денежная сумма: «1 234,56», «1234.56», «1 234 567,89», «1234»
   const MONEY_RE = /(\d{1,3}(?:[\s\u00A0]\d{3})+(?:[.,]\d{2})?|\d+(?:[.,]\d{2})?)(?!\d)/;
 
@@ -1864,67 +1875,84 @@
   // Строки идут сверху вниз, поэтому последнее найденное «Итого к оплате» — нижнее:
   // именно его и оставляем (одна сумма на страницу).
   function extractPageAmounts(lines) {
-    // Метка «Итого к оплате с учетом задолженности» может быть разбита на строки:
-    // «Итого к оплате» + «с учетом задолженности» или «Итого к оплате с учетом» +
-    // «задолженности». Склеиваем такие продолжения, чтобы фраза была в одной строке
-    // и не путалась с обычным «Итого к оплате».
-    const norm = [];
-    for (const line of lines) {
-      const text = line.text;
-      const prev = norm[norm.length - 1];
-      const isContinuation = !/\d/.test(text)
-        && /^(?:с\s+уч[её]том|задолженности(?![а-яё]))/i.test(text);
-      if (prev && isContinuation
-          && TOTAL_DUE_RE.test(prev.text) && !TOTAL_DUE_DEBT_RE.test(prev.text)) {
-        prev.text = (prev.text + ' ' + text).replace(/\s+/g, ' ').trim();
-        continue;
-      }
-      norm.push({ y: line.y, text });
-    }
-
     const res = { amount: null, debt: null, withDebtValue: null };
-    for (let i = 0; i < norm.length; i++) {
-      const text = norm[i].text;
+    const total = lines.length;
 
-      // --- «Итого к оплате» ---
-      if (TOTAL_DUE_RE.test(text)) {
-        // «с учетом задолженности» — отдельная ячейка, в сумму начислений не идёт
-        const isWithDebt = TOTAL_DUE_DEBT_RE.test(text);
-        const stripRes = isWithDebt ? [TOTAL_DUE_DEBT_RE, TOTAL_DUE_RE] : [TOTAL_DUE_RE];
+    for (let i = 0; i < total; i++) {
+      const text = lines[i].text;
+      const isDue = TOTAL_DUE_RE.test(text);
+      const isDebtSum = DEBT_SUM_RE.test(text);
+      if (!isDue && !isDebtSum) continue;
 
-        // Значение: в этой строке или в ближайших следующих.
-        // Строки с другими метками пропускаем — там чужие числа.
-        let value = moneyInLine(text, stripRes);
-        if (value === null) {
-          for (let k = 1; k <= 2 && i + k < norm.length; k++) {
-            const next = norm[i + k].text;
-            if (TOTAL_DUE_RE.test(next) || DEBT_SUM_RE.test(next)) break;
-            if (/долг\s+за\s+предыдущ/i.test(next)) break;
-            value = moneyInLine(next);
-            if (value !== null) break;
-          }
-        }
-        if (value === null) continue;
-        // Строки идут сверху вниз: последнее «Итого к оплате» (нижнее на листе)
-        // перезаписывает верхние — так у объединённого ЕПД в «Сумму начислений»
-        // попадает именно нижняя строка, а не «с учетом задолженности».
-        if (isWithDebt) res.withDebtValue = value;
-        else res.amount = value;
-        continue;
-      }
+      // Фраза метки в реальных ЕПД разбита на несколько строк, причём число
+      // может стоять внутри метки или прямо в продолжении. Реальные варианты:
+      //   «Итого к оплате» / «, с учетом задолженности : 73 883,60»
+      //   «Итого к оплате с учетом» / «6 250,50» / «задолженности»
+      //   «Итого к оплате с учетом задолженности» / «6 250,50»
+      // Поэтому собираем фразу из текущей строки и коротких продолжений,
+      // пропуская служебный мусор вроде «▼» и «,».
+      let phrase = normLabel(text);
+      let value = moneyInLine(text, isDebtSum ? [DEBT_SUM_RE] : [TOTAL_DUE_RE]);
 
-      // --- «Сумма задолженности» (надпись только у объединённых ЕПД) ---
-      if (DEBT_SUM_RE.test(text)) {
-        let value = moneyInLine(text, [DEBT_SUM_RE]);
-        if (value === null) {
-          for (let k = 1; k <= 3 && i + k < norm.length; k++) {
-            const next = norm[i + k].text;
-            if (TOTAL_DUE_RE.test(next) || DEBT_SUM_RE.test(next)) break;
-            value = moneyInLine(next);
-            if (value !== null) break;
+      // Заголовок QR-блока: «Текущий период | Сумма задолженности» в одной
+      // строке, а значения — строкой ниже: «29 086,40  44 797,20».
+      // Сумма задолженности здесь — второе (правое) число.
+      if (isDebtSum && /текущ[а-яё]*\s+период/i.test(text) && value === null) {
+        for (let k = 1; k <= 5 && i + k < total; k++) {
+          const next = lines[i + k].text;
+          if (TOTAL_DUE_RE.test(next) || DEBT_SUM_RE.test(next)) break;
+          const nums = String(next).replace(DATE_LIKE_RE, ' ').match(/\d[\d\s\u00A0]*(?:[.,]\d{2})?/g);
+          if (nums && nums.length >= 2) {
+            const last = parseMoney(nums[nums.length - 1]);
+            if (last !== null) { value = last; break; }
           }
         }
         if (value !== null) res.debt = value;
+        continue;
+      }
+
+      for (let k = 1; k <= 4 && i + k < total; k++) {
+        const next = lines[i + k].text;
+        if (TOTAL_DUE_RE.test(next) || DEBT_SUM_RE.test(next)) break;
+        if (/долг\s+за\s+предыдущ/i.test(next)) break;
+
+        const hasWithDebtHint = WITH_DEBT_HINT_RE.test(next);
+
+        // Продолжение метки «с учетом задолженности» — в нём же может стоять сумма
+        if (!isDebtSum && hasWithDebtHint && !TOTAL_DUE_DEBT_RE.test(phrase)) {
+          phrase += ' ' + normLabel(next);
+          if (value === null) {
+            const v = moneyInLine(next, [TOTAL_DUE_RE]);
+            if (v !== null) value = v;
+          }
+          if (value !== null) break;
+          continue;
+        }
+
+        if (value === null) {
+          const v = moneyInLine(next);
+          if (v !== null) { value = v; break; }
+          // Служебный мусор между меткой и значением («▼», «,», «:») пропускаем
+          if (!/\d/.test(next) && next.length <= 25) continue;
+          break;
+        }
+        break;
+      }
+
+      if (value === null) continue;
+
+      if (isDebtSum) {
+        res.debt = value;
+        continue;
+      }
+      // «Итого к оплате с учетом задолженности» — отдельная ячейка,
+      // в «Сумму начислений» она не попадает.
+      if (TOTAL_DUE_DEBT_RE.test(phrase)) {
+        res.withDebtValue = value;
+      } else {
+        // Строки идут сверху вниз: последнее «Итого к оплате» (нижнее на листе)
+        // перезаписывает верхние.
+        res.amount = value;
       }
     }
     return res;
@@ -2184,6 +2212,7 @@
       errorPages: [],
       amountPages: [],
       amountWithDebtPages: [],
+      withDebtMissingPages: [],
       amountTotal: 0,
       debtSumTotal: 0,
       amountWithDebtTotal: 0,
@@ -2252,13 +2281,14 @@
                   // «Сумма с учетом задолженности»: у объединённого ЕПД берём
                   // ячейку «Итого к оплате с учетом задолженности», у текущего —
                   // «Итого к оплате». Итог = сумма этих значений по всем листам.
-                  const withDebt = res.amounts.withDebtValue !== null
-                    ? res.amounts.withDebtValue
-                    : main;
-                  if (withDebt !== null) result.amountWithDebtTotal += withDebt;
-                  // Страницы с явной ячейкой «Итого к оплате с учетом задолженности»
                   if (res.amounts.withDebtValue !== null) {
+                    result.amountWithDebtTotal += res.amounts.withDebtValue;
                     result.amountWithDebtPages.push(q);
+                  } else {
+                    // Ячейка не найдена: подставляем «Итого к оплате», чтобы сумма
+                    // не оказалась заниженной, но помечаем страницу для диагностики.
+                    if (main !== null) result.amountWithDebtTotal += main;
+                    if (res.kind === 'qr2') result.withDebtMissingPages.push(q);
                   }
                   // Справочно для консоли: значение под «Сумма задолженности»
                   if (res.amounts.debt !== null) result.debtSumTotal += res.amounts.debt;
@@ -2571,6 +2601,11 @@
           if (!isDebtArchive) {
             log(`  Суммы «${item.name}»: «Итого к оплате с учетом задолженности» ${formatMoney(pagesInfo.amountWithDebtTotal || 0)}`
               + ` (страниц с этой строкой ${pagesInfo.amountWithDebtPages.length}; долг по «Сумма задолженности» ${formatMoney(pagesInfo.debtSumTotal || 0)})`, 'ok');
+            const noWithDebt = pagesInfo.withDebtMissingPages || [];
+            if (noWithDebt.length) {
+              log(`  Суммы «${item.name}»: на объединённых листах не найдена строка «Итого к оплате с учетом задолженности» —`
+                + ` стр. ${noWithDebt.join(', ')}. Там взято «Итого к оплате», поэтому суммы могут совпасть.`, 'warn');
+            }
           }
         }
 
@@ -2595,6 +2630,7 @@
           amountWithDebt: collectAmounts ? (pagesInfo.amountWithDebtTotal || 0) : null,
           amountPages: collectAmounts ? (pagesInfo.amountPages || []).length : 0,
           amountWithDebtPages: collectAmounts ? (pagesInfo.amountWithDebtPages || []).length : 0,
+          withDebtMissingPages: collectAmounts ? (pagesInfo.withDebtMissingPages || []).length : 0,
           info: (addressAuto ? 'Улицы/дома подсчитаны в автоматическом режиме | ' : '') +
             (isDebtArchive
               ? `QR есть: ${debtPagesCount} | Без QR: ${qr0} | Пустых: ${empty}`
@@ -2896,6 +2932,7 @@
     const sumAmountWithDebt = pdfDetails.reduce((s, d) => s + (d.amountWithDebt || 0), 0);
     const sumAmountPages = pdfDetails.reduce((s, d) => s + (d.amountPages || 0), 0);
     const sumWithDebtPages = pdfDetails.reduce((s, d) => s + (d.amountWithDebtPages || 0), 0);
+    const sumWithDebtMissing = pdfDetails.reduce((s, d) => s + (d.withDebtMissingPages || 0), 0);
     const cardAmountEl = document.getElementById('cardAmount');
     const cardAmountDebtEl = document.getElementById('cardAmountDebt');
     cardAmountEl.style.display = showAmounts ? '' : 'none';
@@ -2905,9 +2942,11 @@
     document.getElementById('noteAmount').textContent = isDebt
       ? `Итого к оплате · файлов: ${pdfDetails.length} (включая задолженность > года)`
       : `Итого к оплате · страниц с суммой: ${sumAmountPages}`;
-    document.getElementById('noteAmountDebt').textContent = sumWithDebtPages > 0
-      ? `Итого к оплате + «с учетом задолженности» · страниц: ${sumWithDebtPages}`
-      : 'Итого к оплате (объединённых ЕПД в архиве нет)';
+    document.getElementById('noteAmountDebt').textContent = sumWithDebtMissing > 0
+      ? `Строка «с учетом задолженности» не найдена на стр. ${sumWithDebtMissing} — там взято «Итого к оплате»`
+      : sumWithDebtPages > 0
+        ? `Итого к оплате + «с учетом задолженности» · страниц: ${sumWithDebtPages}`
+        : 'Итого к оплате (объединённых ЕПД в архиве нет)';
 
     // PDF вне архива: период, округ/район и реестр не определяются — эти карточки скрываем.
     // «Тип ЕПД» остаётся: для PDF он определяется по надписи «Долговой ЕПД» на листах.
