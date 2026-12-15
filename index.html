@@ -1213,7 +1213,7 @@
           <li>в карточке <b>«Сумма начислений»</b> — сумма значений по каждому PDF-файлу из таблицы детализации;</li>
           <li>в <b>текущих/объединённых</b> архивах «Итого к оплате» берётся со всех листов с QR-кодом — и с текущих (1 QR), и с листов с <b>задолженностью &gt; года</b>, и с объединённых (2 QR);</li>
           <li><b>«Сумма начислений с учетом задолженности»</b>: у <b>объединённого ЕПД</b> (2 QR) берётся значение ячейки <b>«Итого к оплате с учетом задолженности»</b>, у <b>текущего</b> — обычное «Итого к оплате». Все значения складываются, и карточка выводится для всех <b>текущих/объединённых</b> архивов; в долговых архивах она не показывается;</li>
-          <li>в <b>долговых</b> архивах в «Сумму начислений» входят все листы с QR-кодом, включая задолженность &gt; года; карточка и колонка «с учетом задолженности» для долговых не выводится.</li>
+          <li>в <b>долговых</b> архивах «Сумма начислений» считается <b>по-своему</b>: на одном листе может быть несколько блоков (за разные услуги или периоды), каждый блок начинается строкой «ИЗВЕЩЕНИЕ» и содержит «Итого к оплате» дважды — сверху (в извещении) и снизу (в квитанции), причём значения могут различаться. Берётся <b>нижнее</b> «Итого к оплате» каждого блока, и блоки складываются. В «Сумму начислений» долговых входят все листы с QR-кодом, включая задолженность &gt; года; карточка и колонка «с учетом задолженности» для долговых не выводятся;</li>
         </ul>
         <p>В карточках и колонках указано, по скольким страницам найдены суммы. Если тумблер был выключен, суммы не читаются и карточки не показываются.</p>
       </section>
@@ -1670,13 +1670,27 @@
   // Сборка текстовых строк страницы по координатам (сверху вниз).
   // Сортировка + линейная группировка: O(n log n) вместо O(n²) поиска группы,
   // что заметно ускоряет страницы с большим числом текстовых элементов.
-  function buildPageLines(textContent) {
+  // vpTransform — матрица viewport страницы: у страниц с rotate 90/270 текст
+  // в PDF повёрнут, и без перевода в экранные координаты строки склеиваются
+  // неправильно (метка и значение оказываются в разных строках).
+  function buildPageLines(textContent, vpTransform) {
     const items = [];
     for (const it of textContent.items) {
       if (!it.str || !it.str.trim() || !it.transform) continue;
-      items.push({ x: it.transform[4], y: it.transform[5], str: it.str });
+      let x = it.transform[4];
+      let y = it.transform[5];
+      if (vpTransform) {
+        const nx = vpTransform[0] * x + vpTransform[2] * y + vpTransform[4];
+        const ny = vpTransform[1] * x + vpTransform[3] * y + vpTransform[5];
+        x = nx;
+        y = ny;
+      }
+      items.push({ x, y, str: it.str });
     }
-    items.sort((a, b) => b.y - a.y); // PDF: больший y — выше на странице
+    // С vpTransform координаты экранные (Y растёт вниз) — сортируем по возрастанию.
+    // Без transform — прежний порядок: в PDF больший y выше на странице.
+    if (vpTransform) items.sort((a, b) => a.y - b.y);
+    else items.sort((a, b) => b.y - a.y);
 
     const groups = [];
     let cur = null;
@@ -1846,8 +1860,10 @@
   // Один проход по тексту страницы: строки, полный текст, признак долга и адреса.
   // withAddresses = false — адреса не разбираются (в PDF есть разделы, счёт по ним).
   // withAmounts = true — дополнительно читаются суммы «Итого к оплате».
-  function analyzePageText(textContent, withAddresses = true, withAmounts = false) {
-    const lines = buildPageLines(textContent);
+  // vpTransform — матрица viewport: у долговых листов PDF повёрнут (rotate=90),
+  // без неё строки текста склеиваются неверно.
+  function analyzePageText(textContent, withAddresses = true, withAmounts = false, vpTransform = null) {
+    const lines = buildPageLines(textContent, vpTransform);
     const fullText = lines.map(l => l.text).join(' ').replace(/\s+/g, ' ');
     return {
       fullText,
@@ -1902,13 +1918,66 @@
     return parseMoney(t);
   }
 
+  // Долговой лист: один ЕПД, но на листе может быть несколько блоков —
+  // за разные услуги или периоды. Каждый блок начинается строкой «ИЗВЕЩЕНИЕ»
+  // и содержит «Итого к оплате» дважды: сверху (в извещении) и снизу
+  // (в квитанции), причём значения могут различаться. Для суммы начислений
+  // берём нижнее «Итого к оплате» каждого блока и складываем по блокам.
+  function extractDebtPageAmounts(lines) {
+    const res = { amount: null, debt: null, withDebtValue: null };
+    const total = lines.length;
+
+    // Границы блоков — по строкам «ИЗВЕЩЕНИЕ»
+    const starts = [];
+    for (let i = 0; i < total; i++) {
+      if (/ИЗВЕЩЕНИЕ/i.test(lines[i].text)) starts.push(i);
+    }
+    if (!starts.length) starts.push(0);
+
+    let sum = 0;
+    let found = false;
+    for (let b = 0; b < starts.length; b++) {
+      const from = starts[b];
+      const to = b + 1 < starts.length ? starts[b + 1] : total;
+      let last = null;
+      for (let i = from; i < to; i++) {
+        const text = lines[i].text;
+        if (!TOTAL_DUE_RE.test(text)) continue;
+        // «Итого к оплате с учетом задолженности» в долговых листах не встречается,
+        // но на всякий случай такую метку пропускаем
+        if (TOTAL_DUE_DEBT_RE.test(text)) continue;
+        let value = moneyInLine(text, [TOTAL_DUE_RE]);
+        if (value === null) {
+          for (let k = 1; k <= 2 && i + k < to; k++) {
+            const next = lines[i + k].text;
+            if (TOTAL_DUE_RE.test(next) || DEBT_SUM_RE.test(next)) break;
+            value = moneyInLine(next);
+            if (value !== null) break;
+          }
+        }
+        // Строки идут сверху вниз: последнее значение блока — нижнее (в квитанции)
+        if (value !== null) last = value;
+      }
+      if (last !== null) { sum += last; found = true; }
+    }
+    if (found) res.amount = sum;
+    return res;
+  }
+
   // Суммы страницы:
   //   amount  — «Итого к оплате» (нижняя строка листа, без «с учетом задолженности»);
   //   debt    — значение под надписью «Сумма задолженности» (только объединённые ЕПД);
   //   withDebtValue — значение строки «Итого к оплате с учетом задолженности», если она есть.
   // Строки идут сверху вниз, поэтому последнее найденное «Итого к оплате» — нижнее:
   // именно его и оставляем (одна сумма на страницу).
-  function extractPageAmounts(lines) {
+  // opts.debtMode — долговой лист: считаем по блокам (см. extractDebtPageAmounts).
+  function extractPageAmounts(lines, opts = {}) {
+    if (opts.debtMode) return extractDebtPageAmounts(lines);
+    // Долговой лист, попавший в обычный архив: у него нет «с учетом задолженности»,
+    // но есть несколько блоков — считаем его по долговой схеме.
+    const isDebtSheet = lines.some(l => /ДОЛГОВОЙ\s+ЕПД/i.test(l.text))
+      && !lines.some(l => TOTAL_DUE_DEBT_RE.test(l.text));
+    if (isDebtSheet) return extractDebtPageAmounts(lines);
     const res = { amount: null, debt: null, withDebtValue: null };
     const total = lines.length;
 
@@ -2131,6 +2200,19 @@
   // kind: 'empty' — пустой лист, 'qr1' — 1 QR, 'qr2' — 2 QR,
   //       'qr0' — без QR-кода, 'qr' — есть QR (режим debt), 'none' — нет QR (режим debt),
   //       'error' — страницу не удалось прочитать.
+  // Матрица viewport страницы (для перевода координат текста в экранные).
+  // Нужна страницам с rotate=90/270 — иначе строки текста склеиваются неверно.
+  // В тестовых/синтетических страницах getViewport может отсутствовать.
+  function getPageVpTransform(page) {
+    try {
+      return page && typeof page.getViewport === 'function'
+        ? page.getViewport({ scale: 1 }).transform
+        : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   async function analyzeEpdPageFast(page, mode = 'payment', collectAddresses = false, collectAmounts = false) {
     // Режим 'bare' — одиночный PDF вне архива: нужны только QR-коды,
     // страницы, адреса, пустые листы и листы без QR. Долг не определяется.
@@ -2146,9 +2228,10 @@
       let addresses = [];
       let amounts = null;
       if (textStr.length && (collectAddresses || collectAmounts)) {
-        const lines = buildPageLines(textContent);
+        const lines = buildPageLines(textContent, getPageVpTransform(page));
         if (collectAddresses) addresses = extractAddressesFromLines(lines);
-        if (collectAmounts) amounts = extractPageAmounts(lines);
+        // Долговой лист: считаем нижние «Итого к оплате» каждого блока
+        if (collectAmounts) amounts = extractPageAmounts(lines, { debtMode: true });
       }
 
       if (hasPaymentBlock) return { kind: 'qr', debt: false, addresses, amounts };
@@ -2179,7 +2262,9 @@
     const needLines = (!isBare && /задолженност/i.test(textStr)) ||
       (collectAddresses && /АДРЕС/i.test(textStr)) ||
       collectAmounts;
-    const textInfo = needLines ? analyzePageText(textContent, collectAddresses, collectAmounts) : null;
+    const textInfo = needLines
+      ? analyzePageText(textContent, collectAddresses, collectAmounts, getPageVpTransform(page))
+      : null;
     const addresses = textInfo ? textInfo.addresses : [];
     const amounts = textInfo ? textInfo.amounts : null;
     const debt = isBare ? false : (textInfo ? textInfo.debt : false);
