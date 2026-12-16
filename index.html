@@ -47,9 +47,13 @@
     }
     .container { max-width: 1200px; margin: 0 auto; }
     /* Версия скрипта — полупрозрачная метка в левом верхнем углу */
-    .version-tag {
+    .version-wrap {
+      position: relative;
       display: inline-block;
       margin-bottom: 16px;
+    }
+    .version-tag {
+      display: inline-block;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11px;
       font-weight: 600;
@@ -61,6 +65,62 @@
       border: 1px solid rgba(0, 85, 165, .18);
       border-radius: 999px;
       padding: 3px 10px;
+      cursor: help;
+      transition: opacity .15s, border-color .15s;
+    }
+    .version-wrap:hover .version-tag,
+    .version-tag:focus-visible { opacity: .9; border-color: rgba(0, 85, 165, .4); }
+    .version-tag:focus-visible { outline: 2px solid rgba(0, 85, 165, .3); outline-offset: 2px; }
+    /* Всплывающий лог изменений версии */
+    .version-tip {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      z-index: 60;
+      width: min(340px, calc(100vw - 48px));
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      box-shadow: 0 10px 28px rgba(15, 40, 70, .16);
+      padding: 12px 14px;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-4px);
+      transition: opacity .14s, transform .14s, visibility .14s;
+      pointer-events: none;
+    }
+    .version-wrap:hover .version-tip,
+    .version-tag:focus-visible ~ .version-tip {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+    .version-tip-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      color: var(--primary);
+      margin-bottom: 7px;
+    }
+    .version-tip ul {
+      margin: 0;
+      padding-left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .version-tip li {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--text);
+    }
+    .version-tip code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10.5px;
+      background: #F1F5F9;
+      border-radius: 3px;
+      padding: 1px 4px;
     }
 
     header {
@@ -436,6 +496,16 @@
       font-weight: 600;
       color: var(--muted);
       letter-spacing: .02em;
+    }
+    /* Сноска у тумблера: подсчёт автоматический, возможны неточности */
+    .sum-toggle-note {
+      display: block;
+      font-size: 9.5px;
+      font-weight: 500;
+      font-style: italic;
+      color: #8A94A3;
+      line-height: 1.35;
+      margin-top: 2px;
     }
     .toggles-note {
       font-size: 10.5px;
@@ -867,7 +937,17 @@
   </style>
 </head>
 <body>
-<div class="version-tag" id="versionTag">ver 1.1</div>
+<div class="version-wrap">
+      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 1.2</button>
+      <div class="version-tip" id="versionTip" role="tooltip">
+        <div class="version-tip-title">Что нового в версии 1.2</div>
+        <ul>
+          <li>Изменена схема считывания <b>ID задания</b> из названия архива: добавлен способ брать <b>последние цифры после <code>_</code></b> — если в имени нет второго шестизначного числа и десятизначного номера.</li>
+          <li>Обновлён тумблер <b>«Считать суммы»</b>: добавлена сноска о том, что подсчёт идёт в автоматическом режиме и возможны неточности.</li>
+          <li>Долговые ЕПД: «Сумма начислений» считается по нижнему «Итого к оплате» каждого блока листа.</li>
+        </ul>
+      </div>
+    </div>
 <div class="container">
   <header>
     <div class="badge-top">Локально в браузере</div>
@@ -932,6 +1012,7 @@
         <span class="sum-toggle-label">
           Считать суммы
           <small>«Итого к оплате»</small>
+          <span class="sum-toggle-note">автоматически, возможны неточности</span>
         </span>
       </label>
       <label class="sum-toggle" for="addrToggle" title="Считать улицы и дома по закладкам PDF или по адресам на листах">
@@ -1159,7 +1240,7 @@
         <ul>
           <li><b>Период</b> — первое 6-значное число в имени архива в формате <code>ММГГГГ</code> (например, <code>112026</code> → ноябрь 2026).</li>
           <li><b>Округ и район</b> — по первым 3 цифрам кода в имени архива (справочник московских районов).</li>
-          <li><b>ID задания</b> — второе 6-значное число в имени архива, не совпадающее с периодом. Если такого числа нет, берётся <b>10-значный номер</b> из названия архива.</li>
+          <li><b>ID задания</b> — второе 6-значное число в имени архива, не совпадающее с периодом. Если такого числа нет, берётся <b>10-значный номер</b> из названия архива. Если нет и его — берутся <b>числа после последней «_»</b> в названии (до расширения файла): например, из <code>100_122026_1_1_555.zip</code> получится <code>555</code>.</li>
         </ul>
         <p>В строке <b>«Архивы (ID задания)»</b> рядом с каждым номером есть кнопка <b>⧉</b> — она копирует ID задания в буфер обмена (у одиночного PDF копируется имя файла). Кнопка не переключает архив: для перехода нажмите на сам номер.</p>
       </section>
@@ -1612,9 +1693,22 @@
     return { code: '', label: '' };
   }
 
+  // Хвост имени после последней «_» (расширение файла отбрасывается):
+  // «100_122026_1_1_107500.zip» → «107500».
+  // Если в хвосте есть числа, последнее из них и есть ID задания.
+  function taskIdFromTail(filename) {
+    const base = filename.replace(/\.(zip|rar|pdf)$/i, '');
+    const idx = base.lastIndexOf('_');
+    if (idx < 0) return '';
+    const nums = base.slice(idx + 1).match(/\d+/g);
+    if (!nums || nums.length === 0) return '';
+    return nums[nums.length - 1];
+  }
+
   // ID задания = второе шестизначное число в имени архива
   // (берётся первое 6-значное число, не совпадающее с периодом).
   // Если такого числа нет — берём 10-значный номер из названия архива.
+  // Если нет и его — берём число после последней «_» в названии.
   function extractTaskId(filename, periodCode) {
     const baseName = archiveBaseName(filename);
     const groups = digitGroups(baseName, 6);
@@ -1622,6 +1716,8 @@
     if (rest.length > 0) return rest[0];
     const long = digitGroups(baseName, 10);
     if (long.length > 0) return long[0];
+    const tail = taskIdFromTail(filename);
+    if (tail) return tail;
     if (groups.length > 0) return groups[0];
     const digits = baseName.replace(/\D/g, '');
     return digits.slice(-6) || baseName;
