@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Сверка архива: PDF и Реестр Excel</title>
-  <meta name="app-version" content="1.1" />
+  <meta name="app-version" content="1.4" />
   <script defer src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <!-- xlsx-js-style: форк SheetJS с поддержкой стилей ячеек (заливка, перенос текста) -->
@@ -924,9 +924,231 @@
     .dot-rest { background: #6B7280; }
     .dot-empty { background: #D08700; }
 
+    /* --- Вкладки режимов (в стиле вкладок браузера) --- */
+    .mode-tabs {
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      margin: 0 0 18px;
+      padding: 0 6px;
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
+    .mode-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 18px 8px;
+      border: 1px solid transparent;
+      border-bottom: none;
+      border-radius: 10px 10px 0 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background .15s, color .15s, border-color .15s;
+      margin-bottom: -1px;
+      white-space: nowrap;
+    }
+    .mode-tab:hover:not(.active) { background: #E9EEF5; color: var(--text); }
+    .mode-tab.active {
+      background: var(--card);
+      color: var(--primary);
+      border-color: var(--border);
+      border-bottom: 1px solid var(--card);
+      box-shadow: 0 -2px 6px rgba(15, 40, 70, .05);
+    }
+    .mode-tab .mt-icon { font-size: 14px; line-height: 1; opacity: .85; }
+    .mode-tab .mt-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #EAF3FB;
+      color: var(--primary);
+    }
+    .mode-tab.active .mt-badge { background: var(--primary); color: #fff; }
+
+    /* --- Режим «Оптимизация и просмотр» --- */
+    .viewer-panel { display: none; }
+    .viewer-panel.active { display: block; }
+    .viewer-empty {
+      background: var(--card);
+      border: 1px dashed #C7D3E0;
+      border-radius: var(--radius-lg);
+      padding: 34px 20px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      box-shadow: var(--shadow-sm);
+    }
+    .viewer-layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .fs-panel, .pdf-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .fs-head, .pdf-head {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #FCFDFE;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .fs-head-title, .pdf-head-title { font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+    .fs-path {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      word-break: break-all;
+      padding: 8px 14px 0;
+    }
+    .fs-tree { padding: 8px 8px 12px; max-height: 70vh; overflow: auto; }
+    .fs-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text);
+      user-select: none;
+    }
+    .fs-item:hover { background: #F2F8FD; }
+    .fs-item.selected { background: #E6F1FA; }
+    .fs-item .fs-ico { flex: 0 0 auto; font-size: 14px; line-height: 1; }
+    .fs-item .fs-name { flex: 1 1 auto; word-break: break-all; }
+    .fs-item .fs-meta { flex: 0 0 auto; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .fs-item.folder .fs-ico { color: #D9A406; }
+    .fs-item.file .fs-ico { color: #C0271F; }
+    .fs-item.file.xls .fs-ico { color: #0F7B4F; }
+    .fs-empty { padding: 16px 14px; font-size: 12px; color: var(--muted); }
+
+    .pdf-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #F8FAFC;
+      flex-wrap: wrap;
+    }
+    .pdf-toolbar button, .pdf-toolbar select {
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .pdf-toolbar button:hover:not(:disabled) { background: #F2F8FD; border-color: #C3DCF0; }
+    .pdf-toolbar input[type="search"] {
+      flex: 1 1 160px;
+      min-width: 120px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-family: inherit;
+    }
+    .pdf-toolbar .tb-info { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .pdf-toolbar button.active { background: #E6F1FA; border-color: #8FBFE5; color: #1B5E8C; font-weight: 600; }
+    .hl-colors { display: inline-flex; align-items: center; gap: 4px; padding: 0 2px; }
+    .hl-color {
+      width: 20px; height: 20px; padding: 0 !important; border-radius: 50% !important;
+      border: 1px solid rgba(15, 40, 70, .25) !important; cursor: pointer;
+    }
+    .hl-color.active { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1B5E8C; }
+    .text-edit-pop {
+      margin: 0 12px; padding: 8px 10px; border: 1px solid #C3DCF0; border-radius: 8px;
+      background: #F5FAFF; font-size: 12px;
+    }
+    .text-edit-pop .tep-title { font-weight: 600; color: #1B5E8C; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
+    .text-edit-pop .tep-font { font-weight: 400; color: var(--muted); font-size: 11px; }
+    .text-edit-pop .tep-row { display: flex; gap: 6px; align-items: center; }
+    .text-edit-pop input[type="text"] {
+      flex: 1 1 auto; min-width: 120px; padding: 6px 10px; border-radius: 6px;
+      border: 1px solid var(--border); font-size: 12px; font-family: inherit;
+    }
+    .text-edit-pop button {
+      font-size: 12px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: #fff; color: var(--text); font-family: inherit; cursor: pointer;
+    }
+    .text-edit-pop button:hover { background: #F2F8FD; border-color: #C3DCF0; }
+    .pdf-stage { position: relative; }
+    .pdf-stage .hl-drag-box {
+      position: absolute; border: 1px dashed #1B5E8C; background: rgba(165, 216, 255, .35);
+      pointer-events: none; z-index: 3;
+    }
+    .pdf-stage .text-hit-box {
+      position: absolute; border: 2px solid #1B5E8C; background: rgba(165, 216, 255, .18);
+      pointer-events: none; z-index: 3;
+    }
+    .pdf-stage.edit-highlight canvas.pdf-page-canvas { cursor: crosshair; }
+    .pdf-stage.edit-text canvas.pdf-page-canvas { cursor: text; }
+    .pdf-search-results {
+      padding: 0 12px 10px;
+      font-size: 12px;
+      color: #334155;
+      display: none;
+      max-height: 140px;
+      overflow: auto;
+    }
+    .pdf-search-results.open { display: block; }
+    .pdf-search-hit {
+      padding: 4px 6px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: flex;
+      gap: 8px;
+    }
+    .pdf-search-hit:hover { background: #F2F8FD; }
+    .pdf-search-hit .hit-page { flex: 0 0 auto; font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums; }
+    .pdf-search-hit .hit-text { flex: 1 1 auto; word-break: break-word; }
+    .pdf-stage {
+      padding: 14px;
+      background: #EEF2F6;
+      min-height: 300px;
+      max-height: 72vh;
+      overflow: auto;
+      text-align: center;
+    }
+    .pdf-page-canvas {
+      display: block;
+      margin: 0 auto 14px;
+      background: #fff;
+      box-shadow: 0 2px 10px rgba(15, 40, 70, .12);
+      max-width: 100%;
+      height: auto;
+    }
+    .pdf-page-canvas.selected { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .pdf-status { padding: 8px 14px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); background: #FCFDFE; }
+
+    @media (max-width: 900px) {
+      .viewer-layout { grid-template-columns: 1fr; }
+      .fs-tree { max-height: 260px; }
+    }
+
     @media (max-width: 640px) {
       body { padding: 24px 12px 40px; }
       h1 { font-size: 23px; }
+      .mode-tab { padding: 8px 12px 7px; font-size: 12px; }
       .grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
       .card { padding: 14px; }
       .card-value { font-size: 25px; }
@@ -938,13 +1160,15 @@
 </head>
 <body>
 <div class="version-wrap">
-      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 1.2</button>
+      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 1.4</button>
       <div class="version-tip" id="versionTip" role="tooltip">
-        <div class="version-tip-title">Что нового в версии 1.2</div>
+        <div class="version-tip-title">Что нового в версии 1.4</div>
         <ul>
-          <li>Изменена схема считывания <b>ID задания</b> из названия архива: добавлен способ брать <b>последние цифры после <code>_</code></b> — если в имени нет второго шестизначного числа и десятизначного номера.</li>
-          <li>Обновлён тумблер <b>«Считать суммы»</b>: добавлена сноска о том, что подсчёт идёт в автоматическом режиме и возможны неточности.</li>
-          <li>Долговые ЕПД: «Сумма начислений» считается по нижнему «Итого к оплате» каждого блока листа.</li>
+          <li>Просмотр PDF: страницы листаются <b>стрелками клавиатуры</b> (← → ↑ ↓, PgUp/PgDn, Home/End) и <b>колесиком мыши</b>.</li>
+          <li>Добавлено <b>редактирование текста в PDF</b>: кликните по тексту в режиме «✎ Текст» — исходный текст закрывается и заменяется новым <b>с сохранением шрифта</b> (гарнитура, размер, начертание).</li>
+          <li>Добавлено <b>цветовое выделение фрагментов</b>: режим «🖍 Выделить», протяните мышью по странице; доступны 5 цветов.</li>
+          <li>Правки текста и выделения сохраняются в PDF (кнопка «⬇ Сохранить PDF») и в оптимизированный архив.</li>
+          <li>Кнопка <b>«↺ Сброс»</b> убирает выделения и правки текста на текущей странице.</li>
         </ul>
       </div>
     </div>
@@ -973,6 +1197,16 @@
     <button type="button" class="lf-nav" id="lfNext" aria-label="Прокрутить вправо" disabled>›</button>
   </div>
 
+  <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="Режим работы с документами">
+    <button type="button" class="mode-tab active" id="modeTabAnalyze" role="tab" aria-selected="true">
+      <span class="mt-icon">🔍</span> Анализ документов
+    </button>
+    <button type="button" class="mode-tab" id="modeTabViewer" role="tab" aria-selected="false">
+      <span class="mt-icon">🗂</span> Оптимизация и просмотр <span class="mt-badge" id="viewerBadge" style="display:none;">0</span>
+    </button>
+  </div>
+
+  <div id="analysisPanel">
   <div class="status-bar" id="statusBar">
     <div class="status-info">
       <div class="console" id="logBox"><span class="log-line">Консоль готова. Перетащите архивы .ZIP / .RAR или PDF-файлы для анализа.</span></div>
@@ -1184,6 +1418,67 @@
       </table>
     </div>
   </div>
+  </div><!-- /analysisPanel -->
+
+  <div class="viewer-panel" id="viewerPanel">
+    <div class="viewer-empty" id="viewerEmpty">
+      Загрузите архив (.ZIP / .RAR) или PDF-файл — здесь появится его содержимое.
+      Файлы оптимизируются для быстрого открытия и поиска, PDF можно просматривать и редактировать.
+    </div>
+
+    <div class="viewer-layout" id="viewerLayout" style="display:none;">
+      <div class="fs-panel">
+        <div class="fs-head">
+          <span class="fs-head-title">Содержимое</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" id="fsUpBtn" style="display:none;">↑ Вверх</button>
+            <button type="button" id="fsSaveArchiveBtn" title="Сохранить оптимизированный архив на компьютер (.zip)">⬇ Сохранить архив</button>
+          </div>
+        </div>
+        <div class="fs-path" id="fsPath">—</div>
+        <div class="fs-tree" id="fsTree"></div>
+      </div>
+
+      <div class="pdf-panel" id="pdfPanel" style="display:none;">
+        <div class="pdf-head">
+          <span class="pdf-head-title" id="pdfFileName">PDF</span>
+          <span class="tb-info" id="pdfFileMeta"></span>
+        </div>
+        <div class="pdf-toolbar">
+          <button type="button" id="pdfPrevPage" title="Предыдущая страница">‹</button>
+          <span class="tb-info" id="pdfPageInfo">0 / 0</span>
+          <button type="button" id="pdfNextPage" title="Следующая страница">›</button>
+          <input type="search" id="pdfSearchInput" placeholder="Поиск по тексту PDF…" />
+          <button type="button" id="pdfSearchBtn">Найти</button>
+          <button type="button" id="pdfRotateBtn" title="Повернуть выбранную страницу">⟳ Повернуть</button>
+          <button type="button" id="pdfDeleteBtn" title="Удалить выбранную страницу">🗑 Удалить стр.</button>
+          <button type="button" id="pdfNoteBtn" title="Добавить текстовую заметку на выбранную страницу">✎ Заметка</button>
+          <button type="button" id="pdfHighlightBtn" title="Выделить фрагмент страницы цветом (потяните мышью по странице)">🖍 Выделить</button>
+          <span class="hl-colors" id="hlColors" style="display:none;" role="group" aria-label="Цвет выделения">
+            <button type="button" class="hl-color active" data-color="#ffe066" style="background:#ffe066" title="Жёлтый"></button>
+            <button type="button" class="hl-color" data-color="#b2f2bb" style="background:#b2f2bb" title="Зелёный"></button>
+            <button type="button" class="hl-color" data-color="#a5d8ff" style="background:#a5d8ff" title="Голубой"></button>
+            <button type="button" class="hl-color" data-color="#ffc9c9" style="background:#ffc9c9" title="Розовый"></button>
+            <button type="button" class="hl-color" data-color="#ffd8a8" style="background:#ffd8a8" title="Оранжевый"></button>
+          </span>
+          <button type="button" id="pdfEditTextBtn" title="Редактировать текст на странице (кликните по тексту)">✎ Текст</button>
+          <button type="button" id="pdfResetEditsBtn" title="Сбросить выделения и правки текста на странице">↺ Сброс</button>
+          <button type="button" id="pdfSaveBtn" title="Сохранить оптимизированный PDF с изменениями">⬇ Сохранить PDF</button>
+        </div>
+        <div class="text-edit-pop" id="textEditPop" style="display:none;">
+          <div class="tep-title">Редактирование текста <span class="tep-font" id="textEditFont"></span></div>
+          <div class="tep-row">
+            <input type="text" id="textEditInput" placeholder="Новый текст (пусто — удалить текст)" />
+            <button type="button" id="textEditApply">Применить</button>
+            <button type="button" id="textEditCancel">Отмена</button>
+          </div>
+        </div>
+        <div class="pdf-search-results" id="pdfSearchResults"></div>
+        <div class="pdf-stage" id="pdfStage"></div>
+        <div class="pdf-status" id="pdfStatus">Оптимизация не выполнялась.</div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="modal-overlay" id="pageModal">
@@ -1213,6 +1508,7 @@
       <section class="help-sec">
         <h4>1. Назначение</h4>
         <p>Система проверяет выгрузки платёжных документов (ЕПД) в архивах <b>.ZIP</b> и <b>.RAR</b>, а также отдельные <b>PDF-файлы</b> без архива: считает страницы по категориям, определяет улицы и дома, сравнивает количество ЕПД с реестром Excel. Всё выполняется локально в браузере — файлы никуда не отправляются.</p>
+        <p>У системы два режима работы, они переключаются вкладками над зоной загрузки: <b>«Анализ документов»</b> (проверка по параметрам, см. п. 2–10) и <b>«Оптимизация и просмотр»</b> (содержимое архива и просмотр PDF, см. п. 11).</p>
       </section>
 
       <section class="help-sec">
@@ -1310,9 +1606,11 @@
       </section>
 
       <section class="help-sec">
-        <h4>8. Индикатор прогресса</h4>
+        <h4>8. Индикатор прогресса и время проверки</h4>
         <ul>
           <li><b>Проверка приложенных тиражей ЕПД</b> — общий прогресс обработки всех загруженных архивов; под полосой видно текущий файл и число обработанных страниц.</li>
+          <li>Перед анализом каждый PDF проходит этап <b>оптимизации</b>: текст страниц читается и индексируется один раз, после чего анализ берёт его из кэша. В консоли видны строки «Оптимизация …» с временем, объёмом текста и числом потоков.</li>
+          <li>По завершении в консоль выводится <b>время проверки</b> каждого архива («Архив … проверен за N с») и общее время проверки всех архивов.</li>
         </ul>
       </section>
 
@@ -1332,6 +1630,28 @@
       <section class="help-sec">
         <h4>10. Детализация по файлам</h4>
         <p>Таблица снизу заполняется в реальном времени: строка появляется сразу после проверки очередного PDF. Нажмите на строку, чтобы увидеть номера страниц по категориям.</p>
+      </section>
+
+      <section class="help-sec">
+        <h4>11. Режим «Оптимизация и просмотр»</h4>
+        <p>Вкладка <b>«Оптимизация и просмотр»</b> показывает содержимое загруженных архивов и PDF-файлов. Файлы при этом <b>не анализируются</b> по параметрам — открывается файловый менеджер.</p>
+        <p><b>Переключение режимов.</b> Файлы загружаются один раз. Переключение между вкладками не требует повторной загрузки: «Анализ документов» запускает проверку по параметрам, «Оптимизация и просмотр» — открывает содержимое. Повторно выбирать файлы нужно только если вы хотите заменить набор файлов.</p>
+        <p><b>Содержимое архива.</b> Архив показывается как папки на компьютере: папки можно открывать (кнопка <b>«↑ Вверх»</b> возвращает на уровень выше), внутри — файлы с размером. Нажмите на PDF-файл, чтобы открыть его в просмотрщике; файлы других типов показываются без предпросмотра.</p>
+        <p><b>Оптимизация PDF.</b> При открытии PDF текст всех страниц индексируется один раз — за счёт этого поиск по содержимому работает мгновенно. Опции открытия отключают загрузку шрифтов и лишних данных, поэтому документ открывается быстрее. В строке состояния внизу просмотрщика указано время индексации и объём проиндексированного текста.</p>
+        <p><b>Просмотр и поиск.</b> Страницы листаются кнопками <b>‹</b> и <b>›</b>, <b>стрелками клавиатуры</b> (← → ↑ ↓), клавишами <b>PgUp</b> / <b>PgDn</b>, <b>Home</b> / <b>End</b> (первая/последняя страница), а также <b>колесиком мыши</b> над областью страницы. Клавиши работают, когда фокус не находится в поле поиска. В поле поиска вводится слово или фрагмент; результаты показываются списком с номером страницы и фрагментом текста — нажмите на результат, чтобы перейти к странице.</p>
+        <p><b>Редактирование.</b> Для выбранной (открытой) страницы доступны:</p>
+        <ul>
+          <li><b>«⟳ Повернуть»</b> — поворот страницы на 90°;</li>
+          <li><b>«🗑 Удалить стр.»</b> — страница исключается из документа;</li>
+          <li><b>«✎ Заметка»</b> — текстовая заметка, которая рисуется поверх страницы (внизу листа); пустая заметка снимает её;</li>
+          <li><b>«🖍 Выделить»</b> — цветовое выделение фрагмента: включите режим, выберите цвет в палитре (жёлтый, зелёный, голубой, розовый, оранжевый) и протяните мышью прямоугольник по странице. Выделение накладывается как полупрозрачный маркер (режим умножения), текст под ним остаётся читаемым. Повторный клик по кнопке выключает режим;</li>
+          <li><b>«✎ Текст»</b> — редактирование текста: включите режим и кликните по нужному слову/строке на странице. Откроется поле со значением и подписью шрифта (имя и размер). Введите новый текст и нажмите <b>«Применить»</b> (Enter) — исходный фрагмент закрывается белой подложкой, а поверх него пишется новый текст <b>с сохранением шрифта</b>: гарнитура (Arial / Times New Roman / Courier New / Calibri / Segoe UI и т.п.), размер и начертание (жирный, курсив) берутся из PDF. Если оставить поле пустым, фрагмент будет скрыт (удалён);</li>
+          <li><b>«↺ Сброс»</b> — снять все выделения и правки текста на текущей странице.</li>
+        </ul>
+        <p>Выделения и правки текста отображаются поверх страницы, поворачиваются вместе с ней и попадают в сохраняемый PDF (и в оптимизированный архив). Правки хранятся отдельно от исходного файла — до нажатия «Сохранить» исходный PDF не меняется.</p>
+        <p><b>Сохранение.</b> Кнопка <b>«⬇ Сохранить PDF»</b> сохраняет текущий документ с учётом поворотов, удалений и заметок: страницы перерисовываются в изображения JPEG (умеренное качество) и собираются в новый компактный PDF.</p>
+        <p>Кнопка <b>«⬇ Сохранить архив»</b> сохраняет <b>весь загруженный набор</b> одним файлом <code>optimized_archive.zip</code>: все PDF перепаковываются в оптимизированные версии (с учётом правок открытого документа), остальные файлы (реестры и прочее) кладутся в архив без изменений. Если загружен один PDF-файл, сохраняется один оптимизированный PDF.</p>
+        <p>Оптимизация выполняется локально в браузере и не заменяет исходные файлы — они остаются на вашем компьютере.</p>
       </section>
 
     </div>
@@ -1377,6 +1697,75 @@
   const modalSub = document.getElementById('modalSub');
   const modalBody = document.getElementById('modalBody');
   const modalClose = document.getElementById('modalClose');
+
+  // --- Переключатель режимов работы с документами ---
+  const modeTabAnalyze = document.getElementById('modeTabAnalyze');
+  const modeTabViewer = document.getElementById('modeTabViewer');
+  const analysisPanel = document.getElementById('analysisPanel');
+  const viewerPanel = document.getElementById('viewerPanel');
+  const viewerBadge = document.getElementById('viewerBadge');
+  const viewerEmpty = document.getElementById('viewerEmpty');
+  const viewerLayout = document.getElementById('viewerLayout');
+  const fsTree = document.getElementById('fsTree');
+  const fsPath = document.getElementById('fsPath');
+  const fsUpBtn = document.getElementById('fsUpBtn');
+  const pdfPanel = document.getElementById('pdfPanel');
+  const pdfFileName = document.getElementById('pdfFileName');
+  const pdfFileMeta = document.getElementById('pdfFileMeta');
+  const pdfStage = document.getElementById('pdfStage');
+  const pdfStatus = document.getElementById('pdfStatus');
+  const pdfPageInfo = document.getElementById('pdfPageInfo');
+  const pdfPrevPage = document.getElementById('pdfPrevPage');
+  const pdfNextPage = document.getElementById('pdfNextPage');
+  const pdfSearchInput = document.getElementById('pdfSearchInput');
+  const pdfSearchBtn = document.getElementById('pdfSearchBtn');
+  const pdfSearchResults = document.getElementById('pdfSearchResults');
+  const pdfRotateBtn = document.getElementById('pdfRotateBtn');
+  const pdfDeleteBtn = document.getElementById('pdfDeleteBtn');
+  const pdfNoteBtn = document.getElementById('pdfNoteBtn');
+  const pdfHighlightBtn = document.getElementById('pdfHighlightBtn');
+  const hlColors = document.getElementById('hlColors');
+  const pdfEditTextBtn = document.getElementById('pdfEditTextBtn');
+  const pdfResetEditsBtn = document.getElementById('pdfResetEditsBtn');
+  const textEditPop = document.getElementById('textEditPop');
+  const textEditInput = document.getElementById('textEditInput');
+  const textEditApply = document.getElementById('textEditApply');
+  const textEditCancel = document.getElementById('textEditCancel');
+  const textEditFont = document.getElementById('textEditFont');
+  const pdfSaveBtn = document.getElementById('pdfSaveBtn');
+  const fsSaveArchiveBtn = document.getElementById('fsSaveArchiveBtn');
+
+  // Режим: 'analyze' — прежний анализ архивов, 'viewer' — оптимизация и просмотр
+  let appMode = 'analyze';
+  // Загруженные пользователем файлы (нужны для переключения режимов без повторной загрузки)
+  let uploadedFiles = [];
+  // Запускался ли анализ / просмотр для текущего набора файлов
+  let analysisStarted = false;
+  let viewerStarted = false;
+
+  function setAppMode(mode) {
+    appMode = mode === 'viewer' ? 'viewer' : 'analyze';
+    const isViewer = appMode === 'viewer';
+    modeTabAnalyze.classList.toggle('active', !isViewer);
+    modeTabViewer.classList.toggle('active', isViewer);
+    modeTabAnalyze.setAttribute('aria-selected', String(!isViewer));
+    modeTabViewer.setAttribute('aria-selected', String(isViewer));
+    analysisPanel.style.display = isViewer ? 'none' : '';
+    viewerPanel.classList.toggle('active', isViewer);
+    // Файлы уже загружены — запускаем нужный режим без повторной загрузки
+    if (isViewer) {
+      if (uploadedFiles.length && !viewerStarted) {
+        viewerStarted = true;
+        openViewerFiles(uploadedFiles);
+      }
+    } else if (uploadedFiles.length && !analysisStarted) {
+      analysisStarted = true;
+      runAnalysis(uploadedFiles);
+    }
+  }
+
+  modeTabAnalyze.addEventListener('click', () => setAppMode('analyze'));
+  modeTabViewer.addEventListener('click', () => setAppMode('viewer'));
 
   let archiveReports = [];
   let activeIndex = 0;
@@ -2273,7 +2662,7 @@
       let text = '';
       try {
         const page = await pdf.getPage(p);
-        const tc = await page.getTextContent(TEXT_OPTS);
+        const tc = await getPageTextContent(page);
         text = tc.items.map(it => it.str).join(' ');
         page.cleanup();
       } catch (err) {
@@ -2309,6 +2698,63 @@
     }
   }
 
+  // Текст страницы: берём из кэша оптимизации, если он уже прочитан.
+  // Это главный выигрыш оптимизации: getTextContent — дорогой вызов,
+  // и он выполняется один раз на страницу, а не повторно при анализе.
+  async function getPageTextContent(page) {
+    if (page && page.__epdTextContent) return page.__epdTextContent;
+    return page.getTextContent(TEXT_OPTS);
+  }
+
+  // ОПТИМИЗАЦИЯ ПЕРЕД АНАЛИЗОМ.
+  // Быстрый пре-пасс по документу: читает текст всех страниц в параллельных
+  // воркерах и кэширует его в объектах страниц. Анализ далее работает уже
+  // с готовым кэшем — без повторного чтения текста с каждой страницы.
+  // Возвращает { textBytes, pages, ms, workerDocs }.
+  async function optimizePdfForAnalysis(mainPdf, numPages, workers, rawBuffer, hooks = {}) {
+    const started = performance.now();
+    const ranges = [];
+    const per = Math.ceil(numPages / workers);
+    for (let s = 1; s <= numPages; s += per) {
+      ranges.push([s, Math.min(s + per - 1, numPages)]);
+    }
+    const workerDocs = [mainPdf];
+    let textBytes = 0;
+    let done = 0;
+    const batchSize = 32;
+
+    await Promise.all(ranges.map(async ([start, end], idx) => {
+      let pdf = mainPdf;
+      if (idx > 0) {
+        const data = new Uint8Array(rawBuffer.slice(0));
+        pdf = await pdfjsLib.getDocument({ data, ...PDF_OPEN_OPTIONS }).promise;
+        workerDocs[idx] = pdf;
+      }
+      for (let p = start; p <= end; p += batchSize) {
+        const last = Math.min(p + batchSize - 1, end);
+        const tasks = [];
+        for (let q = p; q <= last; q++) {
+          tasks.push(pdf.getPage(q).then(async page => {
+            try {
+              const tc = await page.getTextContent(TEXT_OPTS);
+              page.__epdTextContent = tc;
+              let len = 0;
+              for (const it of tc.items) len += (it.str ? it.str.length : 0);
+              textBytes += len;
+            } catch (e) { /* страница не прочиталась — анализ обработает её сам */ }
+            return q;
+          }).catch(() => q));
+        }
+        await Promise.all(tasks);
+        done += last - p + 1;
+        if (hooks.onProgress) hooks.onProgress(done, numPages);
+      }
+    }));
+
+    const ms = performance.now() - started;
+    return { textBytes, pages: numPages, ms, workerDocs };
+  }
+
   async function analyzeEpdPageFast(page, mode = 'payment', collectAddresses = false, collectAmounts = false) {
     // Режим 'bare' — одиночный PDF вне архива: нужны только QR-коды,
     // страницы, адреса, пустые листы и листы без QR. Долг не определяется.
@@ -2316,7 +2762,7 @@
     // Долговой режим: платёжный блок в тексте уже гарантирует наличие QR-кода,
     // поэтому дорогой getOperatorList выполняется только если текста недостаточно.
     if (mode === 'debt') {
-      const textContent = await page.getTextContent(TEXT_OPTS);
+      const textContent = await getPageTextContent(page);
       const textStr = textContent.items.map(it => it.str).join(' ').trim();
       const hasPaymentBlock = PAYMENT_BLOCK_RE.test(textStr);
 
@@ -2344,7 +2790,7 @@
     // Двух QR-кандидатов достаточно — страница уже «2 QR», остаток не читаем.
     const [gfx, textContent] = await Promise.all([
       readPageGraphics(page, 2),
-      page.getTextContent(TEXT_OPTS)
+      getPageTextContent(page)
     ]);
 
     const textStr = textContent.items.map(it => it.str).join(' ').trim();
@@ -2417,6 +2863,9 @@
     const mode = hooks.mode || 'payment';
     const collectAddresses = !!hooks.collectAddresses;
     const collectAmounts = !!hooks.collectAmounts;
+    // Документы, открытые на этапе оптимизации: переиспользуем их вместе
+    // с кэшем текста, чтобы не открывать PDF заново и не читать текст повторно.
+    const workerDocs = hooks.workerDocs || null;
     const result = {
       qr1Pages: [],
       qr2Pages: [],
@@ -2448,9 +2897,15 @@
       let pdf = mainPdf;
       let ownDoc = false;
       if (idx > 0) {
-        const data = new Uint8Array(rawBuffer.slice(0));
-        pdf = await pdfjsLib.getDocument({ data, ...PDF_OPEN_OPTIONS }).promise;
-        ownDoc = true;
+        if (workerDocs && workerDocs[idx]) {
+          // Документ уже открыт на этапе оптимизации — используем его
+          pdf = workerDocs[idx];
+          ownDoc = false;
+        } else {
+          const data = new Uint8Array(rawBuffer.slice(0));
+          pdf = await pdfjsLib.getDocument({ data, ...PDF_OPEN_OPTIONS }).promise;
+          ownDoc = true;
+        }
       }
       try {
         for (let p = start; p <= end; p += batchSize) {
@@ -2738,8 +3193,23 @@
           }
         }
 
+        // ЭТАП 1. ОПТИМИЗАЦИЯ: быстрый пре-пасс по тексту всех страниц.
+        // Текст кэшируется в страницах — анализ далее не читает его повторно.
+        log(`  Оптимизация «${item.name}» (архив «${file.name}»): индексация текста ${pages} стр.…`);
+        const optimized = await optimizePdfForAnalysis(pdf, pages, workers, rawBuffer, {
+          onProgress: (doneOpt, totalOpt) => {
+            const overallOpt = ((fileIndex + (doneOpt / totalOpt) * 0.35) / totalFiles) * 100;
+            setProgress(overallOpt, `Оптимизация · ${item.name} — ${doneOpt} из ${totalOpt} стр.`);
+            if (doneOpt % 100 === 0 || doneOpt === totalOpt) {
+              log(`  Оптимизация «${item.name}»: ${doneOpt}/${totalOpt} стр.`);
+            }
+          }
+        });
+        log(`  Оптимизация «${item.name}»: готово за ${(optimized.ms / 1000).toFixed(2)} с · текст ${optimized.textBytes < 1024 ? optimized.textBytes + ' Б' : (optimized.textBytes / 1024).toFixed(0) + ' КБ'} · потоков ${workers}`, 'ok');
+
         const startedAt = performance.now();
         const pagesInfo = await analyzePdfPages(pdf, pages, workers, rawBuffer, {
+          workerDocs: optimized.workerDocs,
           mode: isDebtArchive ? 'debt' : (isBarePdf ? 'bare' : 'payment'),
           // Адреса разбираем только при включённом тумблере и только если
           // в PDF нет разделов/подразделов
@@ -2762,6 +3232,10 @@
           }
         });
         await pdf.destroy();
+        // Закрываем документы, открытые на этапе оптимизации для других потоков
+        for (let wi = 1; wi < (optimized.workerDocs || []).length; wi++) {
+          try { if (optimized.workerDocs[wi]) await optimized.workerDocs[wi].destroy(); } catch (e) { /* уже закрыт */ }
+        }
 
         const qr1Pages = isDebtArchive ? [] : pagesInfo.qr1Pages;
         const qr2Pages = isDebtArchive ? [] : pagesInfo.qr2Pages;
@@ -3525,6 +3999,1005 @@
     };
   }
 
+  // ================== РЕЖИМ «ОПТИМИЗАЦИЯ И ПРОСМОТР» ==================
+  const viewerState = {
+    opened: false,
+    root: null,
+    currentPath: '',
+    openPdf: null,
+    pdfDoc: null,
+    pageCount: 0,
+    pageOrder: [],
+    pageRotations: {},
+    pageNotes: {},
+    deletedPages: new Set(),
+    selectedPage: 0,
+    searchIndex: [],
+    searchHits: [],
+    // Цветовые выделения фрагментов: pageNum -> [{x, y, w, h (PDF-координаты), color}]
+    pageHighlights: {},
+    // Правки текста: pageNum -> [{px, py, width, fontSize, angle, fontFamily, fontWeight, fontStyle, newText, color}]
+    pageTextEdits: {},
+    // Кэш текстовых элементов страницы (для клика по тексту)
+    textItemsCache: {},
+    // Режим редактирования: 'none' | 'highlight' | 'text'
+    editMode: 'none',
+    highlightColor: '#ffe066',
+    // Текущий viewport открытой страницы (для перевода координат)
+    currentVp: null,
+    currentPageNum: 0
+  };
+
+  function fsEsc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // Построение виртуального дерева папок/файлов из плоского списка путей
+  function buildFsTree(entries) {
+    const root = { name: '', path: '', kind: 'folder', children: [] };
+    for (const e of entries) {
+      const parts = e.path.split('/').filter(Boolean);
+      let node = root;
+      let acc = '';
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i];
+        acc = acc ? acc + '/' + part : part;
+        const isFile = i === parts.length - 1;
+        let child = node.children.find(c => c.name === part);
+        if (!child) {
+          child = isFile
+            ? {
+                name: part, path: acc, kind: 'file',
+                size: e.size || 0, buffer: e.buffer,
+                ext: (part.split('.').pop() || '').toLowerCase()
+              }
+            : { name: part, path: acc, kind: 'folder', children: [] };
+          node.children.push(child);
+        }
+        node = child;
+      }
+    }
+    return root;
+  }
+
+  function findFsNode(path) {
+    if (!path) return viewerState.root;
+    let node = viewerState.root;
+    for (const part of path.split('/')) {
+      if (!node || !node.children) return null;
+      node = node.children.find(c => c.name === part);
+    }
+    return node || null;
+  }
+
+  function formatBytes(n) {
+    if (!n) return '';
+    if (n < 1024) return n + ' Б';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' КБ';
+    return (n / 1024 / 1024).toFixed(2) + ' МБ';
+  }
+
+  function renderFsTree() {
+    const node = findFsNode(viewerState.currentPath);
+    fsPath.textContent = viewerState.currentPath ? '/' + viewerState.currentPath : '/ (корень)';
+    fsUpBtn.style.display = viewerState.currentPath ? '' : 'none';
+    if (!node || !node.children) {
+      fsTree.innerHTML = '<div class="fs-empty">Папка пуста</div>';
+      return;
+    }
+    const folders = node.children.filter(c => c.kind === 'folder').sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    const files = node.children.filter(c => c.kind === 'file').sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    if (!folders.length && !files.length) {
+      fsTree.innerHTML = '<div class="fs-empty">Папка пуста</div>';
+      return;
+    }
+    const html = [];
+    for (const f of folders) {
+      html.push(`<div class="fs-item folder" data-folder="${fsEsc(f.path)}">`
+        + `<span class="fs-ico">📁</span><span class="fs-name">${fsEsc(f.name)}</span>`
+        + `<span class="fs-meta">${f.children.length}</span></div>`);
+    }
+    for (const f of files) {
+      const isPdf = f.ext === 'pdf';
+      const isXls = ['xlsx', 'xls', 'csv'].includes(f.ext);
+      const ico = isPdf ? '📕' : (isXls ? '📊' : '📄');
+      const cls = isPdf ? 'file' : (isXls ? 'file xls' : 'file');
+      html.push(`<div class="fs-item ${cls}" data-file="${fsEsc(f.path)}" title="${fsEsc(f.name)}">`
+        + `<span class="fs-ico">${ico}</span><span class="fs-name">${fsEsc(f.name)}</span>`
+        + `<span class="fs-meta">${formatBytes(f.size)}</span></div>`);
+    }
+    fsTree.innerHTML = html.join('');
+  }
+
+  fsTree.addEventListener('click', (e) => {
+    const folder = e.target.closest('.fs-item[data-folder]');
+    if (folder) {
+      viewerState.currentPath = folder.dataset.folder;
+      renderFsTree();
+      return;
+    }
+    const fileEl = e.target.closest('.fs-item[data-file]');
+    if (!fileEl) return;
+    const node = findFsNode(fileEl.dataset.file);
+    if (!node) return;
+    if (node.ext === 'pdf') {
+      openViewerPdf(node);
+    } else {
+      pdfPanel.style.display = '';
+      pdfFileName.textContent = node.name;
+      pdfFileMeta.textContent = formatBytes(node.size);
+      pdfStage.innerHTML = `<div class="fs-empty">Файл «${fsEsc(node.name)}» не является PDF — предпросмотр недоступен.<br>Размер: ${formatBytes(node.size)}</div>`;
+      pdfStatus.textContent = 'Предпросмотр поддерживается только для PDF-файлов.';
+    }
+  });
+
+  fsUpBtn.addEventListener('click', () => {
+    const parts = viewerState.currentPath.split('/').filter(Boolean);
+    parts.pop();
+    viewerState.currentPath = parts.join('/');
+    renderFsTree();
+  });
+
+  // Открытие файлов в просмотрщике: распаковка архивов и построение дерева
+  async function openViewerFiles(files) {
+    if (!window.JSZip || !window.pdfjsLib) {
+      alert('Библиотеки ещё загружаются, подождите 2-3 секунды и попробуйте снова.');
+      return;
+    }
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+    viewerState.opened = true;
+    viewerEmpty.style.display = 'none';
+    viewerLayout.style.display = '';
+    pdfPanel.style.display = 'none';
+    viewerBadge.style.display = '';
+    viewerBadge.textContent = String(files.length);
+    fsTree.innerHTML = '<div class="fs-empty">Распаковка архивов…</div>';
+    fsPath.textContent = '—';
+    fsUpBtn.style.display = 'none';
+
+    const entries = [];
+    for (const f of files) {
+      const ext = (f.name.split('.').pop() || '').toLowerCase();
+      try {
+        if (ext === 'pdf') {
+          const buf = await f.arrayBuffer();
+          entries.push({ path: f.name, buffer: buf, size: f.size });
+        } else if (ext === 'zip') {
+          const zip = await JSZip.loadAsync(f);
+          const all = Object.values(zip.files).filter(x => !x.dir && !x.name.startsWith('__MACOSX'));
+          const base = f.name.replace(/\.zip$/i, '');
+          for (const ent of all) {
+            const buf = await ent.async('arraybuffer');
+            entries.push({ path: base + '/' + ent.name, buffer: buf, size: buf.byteLength });
+          }
+        } else if (ext === 'rar') {
+          const buf = await f.arrayBuffer();
+          const list = await extractRarFiles(buf);
+          const base = f.name.replace(/\.rar$/i, '');
+          for (const ent of list) {
+            entries.push({ path: base + '/' + ent.name, buffer: ent.buffer, size: ent.buffer.byteLength });
+          }
+        }
+      } catch (err) {
+        console.error('Не удалось открыть', f.name, err);
+      }
+    }
+
+    viewerState.root = buildFsTree(entries);
+    viewerState.currentPath = '';
+    renderFsTree();
+
+    // Одиночный PDF — сразу открываем на просмотр
+    if (files.length === 1 && (files[0].name.split('.').pop() || '').toLowerCase() === 'pdf') {
+      const node = viewerState.root.children.find(c => c.kind === 'file');
+      if (node) openViewerPdf(node);
+    }
+  }
+
+  // Рендер заметки на canvas (используется и в просмотре, и при экспорте)
+  function drawNoteOnCanvas(ctx, canvas, note) {
+    const pad = 12;
+    const fontSize = Math.max(14, Math.round(canvas.width * 0.018));
+    ctx.font = `${fontSize}px "Segoe UI", Arial, sans-serif`;
+    const maxWidth = canvas.width - pad * 2 - 20;
+    const words = String(note).split(/\s+/);
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const test = cur ? cur + ' ' + w : w;
+      if (ctx.measureText(test).width > maxWidth && cur) { lines.push(cur); cur = w; }
+      else cur = test;
+    }
+    if (cur) lines.push(cur);
+    const lineH = fontSize * 1.35;
+    const boxH = lines.length * lineH + 16;
+    const y = canvas.height - boxH - pad;
+    ctx.fillStyle = 'rgba(255, 246, 229, 0.96)';
+    ctx.strokeStyle = '#F2CE83';
+    ctx.lineWidth = 2;
+    ctx.fillRect(pad, y, canvas.width - pad * 2, boxH);
+    ctx.strokeRect(pad, y, canvas.width - pad * 2, boxH);
+    ctx.fillStyle = '#1A1D23';
+    ctx.textBaseline = 'top';
+    lines.forEach((line, i) => ctx.fillText(line, pad + 10, y + 8 + i * lineH));
+  }
+
+  // Открытие PDF в просмотрщике: оптимизация (индексация текста) + показ страницы
+  async function openViewerPdf(node) {
+    pdfPanel.style.display = '';
+    pdfFileName.textContent = node.name;
+    pdfFileMeta.textContent = formatBytes(node.size);
+    pdfStage.innerHTML = '';
+    pdfSearchResults.classList.remove('open');
+    pdfSearchResults.innerHTML = '';
+    pdfSearchInput.value = '';
+    pdfStatus.textContent = 'Оптимизация PDF: индексация текста…';
+
+    if (viewerState.pdfDoc) {
+      try { await viewerState.pdfDoc.destroy(); } catch (e) { /* уже закрыт */ }
+    }
+    viewerState.pdfDoc = null;
+    viewerState.openPdf = node;
+    viewerState.pageRotations = {};
+    viewerState.pageNotes = {};
+    viewerState.deletedPages = new Set();
+    viewerState.selectedPage = 0;
+    viewerState.pageOrder = [];
+    viewerState.searchIndex = [];
+    viewerState.searchHits = [];
+    viewerState.pageHighlights = {};
+    viewerState.pageTextEdits = {};
+    viewerState.textItemsCache = {};
+    viewerState.currentVp = null;
+    viewerState.currentPageNum = 0;
+    setEditMode('none');
+    hideTextEditPop();
+
+    const started = performance.now();
+    const buf = node.buffer;
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)), ...PDF_OPEN_OPTIONS }).promise;
+    viewerState.pdfDoc = doc;
+    viewerState.pageCount = doc.numPages;
+    viewerState.pageOrder = Array.from({ length: doc.numPages }, (_, i) => i + 1);
+
+    // Индексация текста всех страниц — по нему работает быстрый поиск
+    let textBytes = 0;
+    for (let p = 1; p <= doc.numPages; p++) {
+      try {
+        const page = await doc.getPage(p);
+        const tc = await page.getTextContent(TEXT_OPTS);
+        const text = tc.items.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+        textBytes += text.length;
+        viewerState.searchIndex.push({ page: p, text });
+        page.cleanup();
+      } catch (e) {
+        viewerState.searchIndex.push({ page: p, text: '' });
+      }
+      if (p % 20 === 0) pdfStatus.textContent = `Оптимизация PDF: индексация текста… ${p} / ${doc.numPages}`;
+    }
+    const ms = performance.now() - started;
+    const textLabel = textBytes < 1024 ? textBytes + ' Б' : (textBytes / 1024).toFixed(0) + ' КБ';
+    pdfStatus.textContent = `Оптимизировано: ${doc.numPages} стр. · текст проиндексирован за ${(ms / 1000).toFixed(2)} с · ${textLabel}`;
+
+    await renderPdfPage(0);
+  }
+
+  // Список видимых (не удалённых) страниц
+  function visiblePageNumbers() {
+    return viewerState.pageOrder.filter(p => !viewerState.deletedPages.has(p));
+  }
+
+  async function renderPdfPage(pageIdx) {
+    const doc = viewerState.pdfDoc;
+    if (!doc) return;
+    hideTextEditPop();
+    const order = visiblePageNumbers();
+    if (!order.length) {
+      pdfStage.innerHTML = '<div class="fs-empty">Все страницы удалены</div>';
+      pdfPageInfo.textContent = '0 / 0';
+      return;
+    }
+    pageIdx = Math.max(0, Math.min(order.length - 1, pageIdx));
+    viewerState.selectedPage = pageIdx;
+    const pageNum = order[pageIdx];
+    const rot = viewerState.pageRotations[pageNum] || 0;
+
+    let page;
+    try {
+      page = await doc.getPage(pageNum);
+    } catch (e) {
+      pdfStage.innerHTML = `<div class="fs-empty">Не удалось открыть страницу ${pageNum}</div>`;
+      return;
+    }
+    const baseVp = page.getViewport({ scale: 1, rotation: rot });
+    const scale = Math.min(1.7, 1240 / Math.max(1, baseVp.width));
+    const vp = page.getViewport({ scale, rotation: rot });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(vp.width);
+    canvas.height = Math.floor(vp.height);
+    canvas.className = 'pdf-page-canvas';
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    const note = viewerState.pageNotes[pageNum];
+    if (note) drawNoteOnCanvas(ctx, canvas, note);
+    drawPageEdits(ctx, vp, pageNum);
+    page.cleanup();
+
+    viewerState.currentVp = vp;
+    viewerState.currentPageNum = pageNum;
+    viewerState.currentPage = page;
+
+    pdfStage.innerHTML = '';
+    pdfStage.appendChild(canvas);
+    pdfPageInfo.textContent = `${pageIdx + 1} / ${order.length}`
+      + (viewerState.deletedPages.size ? ` (удалено: ${viewerState.deletedPages.size})` : '');
+  }
+
+  pdfPrevPage.addEventListener('click', () => renderPdfPage(viewerState.selectedPage - 1));
+  pdfNextPage.addEventListener('click', () => renderPdfPage(viewerState.selectedPage + 1));
+
+  // ================== РЕДАКТИРОВАНИЕ PDF: ТЕКСТ И ВЫДЕЛЕНИЕ ==================
+
+  // Определение CSS-шрифта по имени шрифта из PDF (для правки текста)
+  function cssFontFromName(raw) {
+    const s = String(raw || '').toLowerCase();
+    let family = 'Arial, Helvetica, sans-serif';
+    if (/courier|mono|consol/.test(s)) family = '"Courier New", Courier, monospace';
+    else if (/calibri|carlito/.test(s)) family = 'Calibri, "Segoe UI", sans-serif';
+    else if (/times|georgia|palatino|cambria/.test(s)) family = '"Times New Roman", Times, serif';
+    else if (/segoe/.test(s)) family = '"Segoe UI", Arial, sans-serif';
+    else if (/verdana/.test(s)) family = 'Verdana, Arial, sans-serif';
+    else if (/tahoma/.test(s)) family = 'Tahoma, Arial, sans-serif';
+    else if (/arial|helvetica|liberation|dejavu/.test(s)) family = 'Arial, Helvetica, sans-serif';
+    return {
+      family,
+      bold: /bold|black|heavy|semibold/.test(s),
+      italic: /italic|oblique/.test(s)
+    };
+  }
+
+  // Имя шрифта из pdf.js (page.commonObjs), если оно доступно
+  function pdfFontName(page, fontName) {
+    try {
+      if (page && page.commonObjs && page.commonObjs.has(fontName)) {
+        const f = page.commonObjs.get(fontName);
+        if (f && f.name) return f.name;
+        if (f && f.loadedName) return f.loadedName;
+      }
+    } catch (e) { /* шрифт ещё не загружен — используем запасной */ }
+    return '';
+  }
+
+  // Текстовые элементы страницы в координатах текущего viewport (для клика по тексту)
+  async function getPageTextItems(page, vp, pageNum) {
+    const key = pageNum + '|' + Math.round((vp.scale || 1) * 1000) + '|' + (vp.rotation || 0);
+    if (viewerState.textItemsCache[key]) return viewerState.textItemsCache[key];
+    let tc;
+    try { tc = await page.getTextContent(TEXT_OPTS); } catch (e) { return []; }
+    const items = [];
+    const scale = vp.scale || 1;
+    for (const it of tc.items) {
+      if (!it.str || !it.str.trim()) continue;
+      const m = pdfjsLib.Util.transform(vp.transform, it.transform);
+      const x0 = m[4], y0 = m[5];
+      const x1 = m[4] + m[0] * it.width, y1 = m[5] + m[1] * it.width;
+      const h = Math.hypot(m[2], m[3]) || 12;
+      const wPdf = Math.hypot(x1 - x0, y1 - y0) / scale;
+      const fontSize = h / scale;
+      const [px, py] = vp.convertToPdfPoint(x0, y0);
+      const angle = Math.atan2(it.transform[1], it.transform[0]);
+      items.push({
+        str: it.str, fontName: it.fontName,
+        x0, y0, x1, y1, h,
+        px, py, width: wPdf, fontSize, angle
+      });
+    }
+    viewerState.textItemsCache[key] = items;
+    return items;
+  }
+
+  // Попадание точки (в координатах canvas) в текстовый элемент
+  function hitTextItem(items, cx, cy) {
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      const dx = it.x1 - it.x0, dy = it.y1 - it.y0;
+      const len2 = dx * dx + dy * dy;
+      let t = len2 > 0 ? ((cx - it.x0) * dx + (cy - it.y0) * dy) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const qx = it.x0 + dx * t, qy = it.y0 + dy * t;
+      const dist = Math.hypot(cx - qx, cy - qy);
+      if (dist <= Math.max(it.h * 1.05, 6)) return it;
+    }
+    return null;
+  }
+
+  // Отрисовка цветовых выделений и правок текста на canvas
+  function drawPageEdits(ctx, vp, pageNum, highlights, textEdits) {
+    const hlAll = highlights || viewerState.pageHighlights;
+    const teAll = textEdits || viewerState.pageTextEdits;
+    const hs = hlAll[pageNum] || [];
+    for (const h of hs) {
+      const pts = [[h.x, h.y], [h.x + h.w, h.y], [h.x + h.w, h.y + h.h], [h.x, h.y + h.h]];
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = h.color || '#ffe066';
+      ctx.beginPath();
+      pts.forEach(([px, py], i) => {
+        const [cx, cy] = vp.convertToViewportPoint(px, py);
+        if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    const tes = teAll[pageNum] || [];
+    if (!tes.length) return;
+    const scale = vp.scale || 1;
+    const rotRad = (vp.rotation || 0) * Math.PI / 180;
+    for (const t of tes) {
+      const [cx, cy] = vp.convertToViewportPoint(t.px, t.py);
+      const fontPx = Math.max(4, t.fontSize * scale);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((t.angle || 0) + rotRad);
+      const maxW = Math.max(1, t.width * scale);
+      // Подложка: закрываем исходный текст
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-1, -fontPx * 0.95, maxW + 3, fontPx * 1.35);
+      if (t.newText) {
+        const parts = [];
+        if (t.fontStyle) parts.push(t.fontStyle);
+        if (t.fontWeight) parts.push(t.fontWeight);
+        parts.push(fontPx.toFixed(1) + 'px');
+        parts.push(t.fontFamily || 'Arial, sans-serif');
+        ctx.font = parts.join(' ');
+        ctx.fillStyle = t.color || '#111111';
+        ctx.textBaseline = 'alphabetic';
+        const w = ctx.measureText(t.newText).width;
+        if (w > maxW && w > 0) ctx.scale(maxW / w, 1);
+        ctx.fillText(t.newText, 0, 0);
+      }
+      ctx.restore();
+    }
+  }
+
+  function setEditMode(mode) {
+    viewerState.editMode = mode;
+    pdfHighlightBtn.classList.toggle('active', mode === 'highlight');
+    pdfEditTextBtn.classList.toggle('active', mode === 'text');
+    hlColors.style.display = mode === 'highlight' ? '' : 'none';
+    pdfStage.classList.toggle('edit-highlight', mode === 'highlight');
+    pdfStage.classList.toggle('edit-text', mode === 'text');
+    if (mode !== 'text') hideTextEditPop();
+  }
+
+  let pendingTextItem = null;
+  function hideTextEditPop() {
+    pendingTextItem = null;
+    textEditPop.style.display = 'none';
+    const box = pdfStage.querySelector('.text-hit-box');
+    if (box) box.remove();
+  }
+  function showTextEditPop(item, page) {
+    pendingTextItem = item;
+    textEditInput.value = item.str;
+    const fontName = pdfFontName(page, item.fontName);
+    const css = cssFontFromName(fontName);
+    textEditFont.textContent = (fontName || 'шрифт PDF') + ' · ' + item.fontSize.toFixed(1) + ' pt';
+    textEditPop.style.display = '';
+    textEditInput.focus();
+    textEditInput.select();
+  }
+
+  textEditApply.addEventListener('click', () => {
+    const item = pendingTextItem;
+    if (!item) return;
+    const pageNum = viewerState.currentPageNum;
+    const page = viewerState.currentPage;
+    const fontName = pdfFontName(page, item.fontName);
+    const css = cssFontFromName(fontName);
+    const list = viewerState.pageTextEdits[pageNum] || (viewerState.pageTextEdits[pageNum] = []);
+    const existing = list.find(t => Math.abs(t.px - item.px) < 0.5 && Math.abs(t.py - item.py) < 0.5 && Math.abs(t.width - item.width) < 1);
+    const edit = {
+      px: item.px, py: item.py, width: item.width, fontSize: item.fontSize,
+      angle: item.angle || 0,
+      fontFamily: css.family,
+      fontWeight: css.bold ? '700' : '400',
+      fontStyle: css.italic ? 'italic' : 'normal',
+      newText: textEditInput.value,
+      color: '#111111'
+    };
+    if (existing) Object.assign(existing, edit); else list.push(edit);
+    hideTextEditPop();
+    renderPdfPage(viewerState.selectedPage);
+  });
+  textEditCancel.addEventListener('click', () => hideTextEditPop());
+  textEditInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); textEditApply.click(); }
+    if (e.key === 'Escape') { e.preventDefault(); hideTextEditPop(); }
+  });
+
+  // Кнопки режимов и палитра цветов
+  pdfHighlightBtn.addEventListener('click', () => {
+    setEditMode(viewerState.editMode === 'highlight' ? 'none' : 'highlight');
+  });
+  pdfEditTextBtn.addEventListener('click', () => {
+    setEditMode(viewerState.editMode === 'text' ? 'none' : 'text');
+  });
+  hlColors.addEventListener('click', (e) => {
+    const b = e.target.closest('.hl-color');
+    if (!b) return;
+    viewerState.highlightColor = b.dataset.color;
+    hlColors.querySelectorAll('.hl-color').forEach(x => x.classList.toggle('active', x === b));
+  });
+  pdfResetEditsBtn.addEventListener('click', () => {
+    const pageNum = viewerState.currentPageNum;
+    if (!pageNum) return;
+    delete viewerState.pageHighlights[pageNum];
+    delete viewerState.pageTextEdits[pageNum];
+    hideTextEditPop();
+    renderPdfPage(viewerState.selectedPage);
+  });
+
+  // Взаимодействие с мышью: выделение прямоугольником и клик по тексту
+  (function initPdfEditInteractions() {
+    let drag = null;
+    let dragBox = null;
+
+    function canvasPoint(e) {
+      const canvas = pdfStage.querySelector('canvas.pdf-page-canvas');
+      if (!canvas) return null;
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top, canvas };
+    }
+
+    function placeBox(box, canvas, x, y, w, h) {
+      box.style.left = (canvas.offsetLeft + x) + 'px';
+      box.style.top = (canvas.offsetTop + y) + 'px';
+      box.style.width = Math.max(1, w) + 'px';
+      box.style.height = Math.max(1, h) + 'px';
+    }
+
+    pdfStage.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || viewerState.editMode !== 'highlight') return;
+      if (!viewerState.pdfDoc || !viewerState.currentVp) return;
+      const p = canvasPoint(e);
+      if (!p) return;
+      e.preventDefault();
+      drag = { startX: p.x, startY: p.y, canvas: p.canvas };
+      dragBox = document.createElement('div');
+      dragBox.className = 'hl-drag-box';
+      pdfStage.appendChild(dragBox);
+      placeBox(dragBox, p.canvas, p.x, p.y, 1, 1);
+    });
+
+    pdfStage.addEventListener('mousemove', (e) => {
+      if (!drag) return;
+      const p = canvasPoint(e);
+      if (!p) return;
+      const x = Math.min(drag.startX, p.x), y = Math.min(drag.startY, p.y);
+      placeBox(dragBox, drag.canvas, x, y, Math.abs(p.x - drag.startX), Math.abs(p.y - drag.startY));
+    });
+
+    document.addEventListener('mouseup', (e) => {
+      if (!drag) return;
+      const p = canvasPoint(e);
+      const d = drag;
+      const box = dragBox;
+      drag = null;
+      dragBox = null;
+      if (box) box.remove();
+      if (!p) return;
+      const x = Math.min(d.startX, p.x), y = Math.min(d.startY, p.y);
+      const w = Math.abs(p.x - d.startX), h = Math.abs(p.y - d.startY);
+      if (w < 3 || h < 3) return;
+      const vp = viewerState.currentVp;
+      if (!vp) return;
+      const [px1, py1] = vp.convertToPdfPoint(x, y);
+      const [px2, py2] = vp.convertToPdfPoint(x + w, y + h);
+      const pageNum = viewerState.currentPageNum;
+      const list = viewerState.pageHighlights[pageNum] || (viewerState.pageHighlights[pageNum] = []);
+      list.push({
+        x: Math.min(px1, px2), y: Math.min(py1, py2),
+        w: Math.abs(px2 - px1), h: Math.abs(py2 - py1),
+        color: viewerState.highlightColor
+      });
+      renderPdfPage(viewerState.selectedPage);
+    });
+
+    pdfStage.addEventListener('click', async (e) => {
+      if (viewerState.editMode !== 'text' || !viewerState.pdfDoc) return;
+      const p = canvasPoint(e);
+      if (!p) return;
+      const pageNum = viewerState.currentPageNum;
+      const vp = viewerState.currentVp;
+      if (!vp) return;
+      let page;
+      try { page = await viewerState.pdfDoc.getPage(pageNum); } catch (err) { return; }
+      const items = await getPageTextItems(page, vp, pageNum);
+      const hit = hitTextItem(items, p.x, p.y);
+      hideTextEditPop();
+      if (!hit) return;
+      // Рамка вокруг выбранного текста
+      const box = document.createElement('div');
+      box.className = 'text-hit-box';
+      const left = Math.min(hit.x0, hit.x1);
+      const top = Math.min(hit.y0, hit.y1) - hit.h;
+      placeBox(box, p.canvas, left, top, Math.abs(hit.x1 - hit.x0), hit.h * 1.25);
+      pdfStage.appendChild(box);
+      showTextEditPop(hit, page);
+    });
+  })();
+
+  // Навигация по страницам PDF с клавиатуры (стрелки, PgUp/PgDn, Home/End).
+  // Работает только в режиме «Оптимизация и просмотр», когда PDF открыт
+  // и фокус не находится в поле ввода.
+  function isTypingTarget(el) {
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (appMode !== 'viewer' || !viewerState.pdfDoc) return;
+    if (pdfPanel.style.display === 'none' || viewerLayout.style.display === 'none') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return;
+
+    const total = visiblePageNumbers().length;
+    if (!total) return;
+    let next = null;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+      next = viewerState.selectedPage - 1;
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
+      next = viewerState.selectedPage + 1;
+    } else if (e.key === 'Home') {
+      next = 0;
+    } else if (e.key === 'End') {
+      next = total - 1;
+    }
+    if (next === null) return;
+    e.preventDefault();
+    next = Math.max(0, Math.min(total - 1, next));
+    if (next !== viewerState.selectedPage) renderPdfPage(next);
+  });
+
+  // Листание страниц колесиком мыши над областью просмотра.
+  // Колесико всегда переключает страницу: вниз — следующая, вверх — предыдущая.
+  (function initPdfWheelPaging() {
+    let lastTurn = 0;
+    let acc = 0;
+    const TURN_COOLDOWN_MS = 300;
+    const DELTA_THRESHOLD = 40;
+    pdfStage.addEventListener('wheel', (e) => {
+      if (appMode !== 'viewer' || !viewerState.pdfDoc) return;
+      const total = visiblePageNumbers().length;
+      if (!total) return;
+      // Горизонтальная прокрутка (тачпад) — тоже листание
+      const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (delta === 0) return;
+      e.preventDefault();
+      const now = performance.now();
+      if (now - lastTurn < TURN_COOLDOWN_MS) return;
+      // Накопление, чтобы короткие импульсы тачпада не листали страницы
+      if (Math.sign(delta) !== Math.sign(acc)) acc = 0;
+      acc += delta;
+      if (Math.abs(acc) < DELTA_THRESHOLD) return;
+      const dir = acc > 0 ? 1 : -1;
+      acc = 0;
+      lastTurn = now;
+      const next = Math.max(0, Math.min(total - 1, viewerState.selectedPage + dir));
+      if (next !== viewerState.selectedPage) renderPdfPage(next);
+    }, { passive: false });
+  })();
+
+  // Поиск по содержимому PDF (по уже проиндексированному тексту)
+  function doPdfSearch() {
+    const q = pdfSearchInput.value.trim().toLowerCase();
+    pdfSearchResults.innerHTML = '';
+    pdfSearchResults.classList.remove('open');
+    if (!q || q.length < 2) return;
+    const hits = [];
+    for (const item of viewerState.searchIndex) {
+      if (!item.text) continue;
+      const idx = item.text.toLowerCase().indexOf(q);
+      if (idx >= 0) {
+        const from = Math.max(0, idx - 45);
+        const to = Math.min(item.text.length, idx + q.length + 45);
+        const snippet = (from > 0 ? '…' : '') + item.text.slice(from, to) + (to < item.text.length ? '…' : '');
+        hits.push({ page: item.page, snippet });
+        if (hits.length >= 100) break;
+      }
+    }
+    viewerState.searchHits = hits;
+    if (!hits.length) {
+      pdfSearchResults.innerHTML = '<div class="fs-empty">Ничего не найдено</div>';
+      pdfSearchResults.classList.add('open');
+      return;
+    }
+    pdfSearchResults.innerHTML = hits.map((h, i) =>
+      `<div class="pdf-search-hit" data-hit="${i}"><span class="hit-page">стр. ${h.page}</span>`
+      + `<span class="hit-text">${fsEsc(h.snippet)}</span></div>`).join('');
+    pdfSearchResults.classList.add('open');
+  }
+
+  pdfSearchBtn.addEventListener('click', doPdfSearch);
+  pdfSearchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doPdfSearch(); });
+  pdfSearchResults.addEventListener('click', (e) => {
+    const hit = e.target.closest('.pdf-search-hit');
+    if (!hit) return;
+    const h = viewerState.searchHits[Number(hit.dataset.hit)];
+    if (!h) return;
+    const order = visiblePageNumbers();
+    const idx = order.indexOf(h.page);
+    if (idx >= 0) renderPdfPage(idx);
+  });
+
+  // Редактирование: поворот / удаление / заметка
+  pdfRotateBtn.addEventListener('click', () => {
+    const order = visiblePageNumbers();
+    if (!order.length) return;
+    const pageNum = order[viewerState.selectedPage];
+    if (!pageNum) return;
+    viewerState.pageRotations[pageNum] = ((viewerState.pageRotations[pageNum] || 0) + 90) % 360;
+    renderPdfPage(viewerState.selectedPage);
+  });
+
+  pdfDeleteBtn.addEventListener('click', () => {
+    const order = visiblePageNumbers();
+    if (!order.length) return;
+    const pageNum = order[viewerState.selectedPage];
+    if (!pageNum) return;
+    viewerState.deletedPages.add(pageNum);
+    renderPdfPage(Math.min(viewerState.selectedPage, visiblePageNumbers().length - 1));
+  });
+
+  pdfNoteBtn.addEventListener('click', () => {
+    const order = visiblePageNumbers();
+    if (!order.length) return;
+    const pageNum = order[viewerState.selectedPage];
+    if (!pageNum) return;
+    const cur = viewerState.pageNotes[pageNum] || '';
+    const note = window.prompt('Текст заметки на странице (оставьте пустым, чтобы убрать):', cur);
+    if (note === null) return;
+    if (note.trim()) viewerState.pageNotes[pageNum] = note.trim();
+    else delete viewerState.pageNotes[pageNum];
+    renderPdfPage(viewerState.selectedPage);
+  });
+
+  // Минимальный PDF-writer: собирает PDF из JPEG-страниц.
+  // Каждая страница — изображение DCTDecode + контент-поток, который его рисует.
+  function buildPdfFromJpegs(pages) {
+    const enc = new TextEncoder();
+    const parts = [];
+    let length = 0;
+    const addStr = (s) => { const b = enc.encode(s); parts.push(b); length += b.length; };
+    const addBytes = (b) => { parts.push(b); length += b.length; };
+
+    addStr('%PDF-1.4\n');
+    const objOffsets = [];
+    const n = pages.length;
+    const totalObjs = 2 + n * 3;
+    const writeObj = (num, body) => {
+      objOffsets[num] = length;
+      addStr(`${num} 0 obj\n${body}\nendobj\n`);
+    };
+
+    writeObj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    const kids = [];
+    for (let i = 0; i < n; i++) kids.push(`${3 + i * 3} 0 R`);
+    writeObj(2, `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${n} >>`);
+
+    for (let i = 0; i < n; i++) {
+      const p = pages[i];
+      const pageNum = 3 + i * 3;
+      const contentNum = pageNum + 1;
+      const imgNum = pageNum + 2;
+      const w = p.width, h = p.height;
+
+      writeObj(pageNum, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] `
+        + `/Resources << /XObject << /Im0 ${imgNum} 0 R >> >> /Contents ${contentNum} 0 R >>`);
+
+      const content = `q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`;
+      objOffsets[contentNum] = length;
+      addStr(`${contentNum} 0 obj\n<< /Length ${content.length} >>\nstream\n`);
+      addStr(content);
+      addStr('\nendstream\nendobj\n');
+
+      objOffsets[imgNum] = length;
+      addStr(`${imgNum} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} `
+        + `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>\nstream\n`);
+      addBytes(p.jpeg);
+      addStr('\nendstream\nendobj\n');
+    }
+
+    const xrefOffset = length;
+    addStr(`xref\n0 ${totalObjs + 1}\n`);
+    addStr('0000000000 65535 f \n');
+    for (let i = 1; i <= totalObjs; i++) {
+      const off = objOffsets[i] || 0;
+      addStr(String(off).padStart(10, '0') + ' 00000 n \n');
+    }
+    addStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+
+    const out = new Uint8Array(length);
+    let pos = 0;
+    for (const b of parts) { out.set(b, pos); pos += b.length; }
+    return out;
+  }
+
+  // Рендер одной страницы в JPEG (для экспорта оптимизированного PDF)
+  async function renderPageToJpeg(pageNum, rotation, note) {
+    const page = await viewerState.pdfDoc.getPage(pageNum);
+    const baseVp = page.getViewport({ scale: 1, rotation });
+    const scale = Math.min(1.6, 1300 / Math.max(1, baseVp.width));
+    const vp = page.getViewport({ scale, rotation });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(vp.width);
+    canvas.height = Math.floor(vp.height);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    if (note) drawNoteOnCanvas(ctx, canvas, note);
+    drawPageEdits(ctx, vp, pageNum);
+    page.cleanup();
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.72));
+    const jpeg = new Uint8Array(await blob.arrayBuffer());
+    return { jpeg, width: canvas.width, height: canvas.height };
+  }
+
+  // Сохранение оптимизированного PDF с учётом правок
+  pdfSaveBtn.addEventListener('click', async () => {
+    if (!viewerState.pdfDoc) return;
+    const order = visiblePageNumbers();
+    if (!order.length) { alert('Все страницы удалены — сохранять нечего.'); return; }
+    pdfSaveBtn.disabled = true;
+    const started = performance.now();
+    try {
+      const pages = [];
+      for (let i = 0; i < order.length; i++) {
+        const pageNum = order[i];
+        pdfStatus.textContent = `Сохранение PDF: рендер страницы ${i + 1} / ${order.length}…`;
+        const jp = await renderPageToJpeg(pageNum, viewerState.pageRotations[pageNum] || 0, viewerState.pageNotes[pageNum]);
+        pages.push(jp);
+      }
+      const bytes = buildPdfFromJpegs(pages);
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (viewerState.openPdf ? viewerState.openPdf.name.replace(/\.pdf$/i, '') : 'document') + '_optimized.pdf';
+      a.click();
+      const sec = (performance.now() - started) / 1000;
+      pdfStatus.textContent = `PDF сохранён: ${pages.length} стр. за ${sec.toFixed(1)} с · ${(bytes.length / 1024 / 1024).toFixed(2)} МБ`;
+    } catch (err) {
+      console.error(err);
+      pdfStatus.textContent = 'Ошибка сохранения PDF: ' + err.message;
+      alert('Не удалось сохранить PDF: ' + err.message);
+    } finally {
+      pdfSaveBtn.disabled = false;
+    }
+  });
+
+  // Сбор всех файлов дерева (для сохранения оптимизированного архива)
+  function collectFsFiles(node, acc = []) {
+    if (!node) return acc;
+    if (node.kind === 'file') { acc.push(node); return acc; }
+    for (const c of node.children || []) collectFsFiles(c, acc);
+    return acc;
+  }
+
+  // Оптимизация одного PDF в JPEG-страницы (без правок или с правками просмотрщика)
+  async function optimizePdfBufferToPdf(buffer, edits) {
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer.slice(0)), ...PDF_OPEN_OPTIONS }).promise;
+    try {
+      let order;
+      if (edits) {
+        order = edits.pageOrder.filter(p => !edits.deletedPages.has(p));
+      } else {
+        order = Array.from({ length: doc.numPages }, (_, i) => i + 1);
+      }
+      const pages = [];
+      for (let i = 0; i < order.length; i++) {
+        const pageNum = order[i];
+        const rotation = edits ? (edits.pageRotations[pageNum] || 0) : 0;
+        const note = edits ? edits.pageNotes[pageNum] : null;
+        const page = await doc.getPage(pageNum);
+        const baseVp = page.getViewport({ scale: 1, rotation });
+        const scale = Math.min(1.6, 1300 / Math.max(1, baseVp.width));
+        const vp = page.getViewport({ scale, rotation });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(vp.width);
+        canvas.height = Math.floor(vp.height);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        if (note) drawNoteOnCanvas(ctx, canvas, note);
+        drawPageEdits(ctx, vp, pageNum, edits ? edits.pageHighlights : null, edits ? edits.pageTextEdits : null);
+        page.cleanup();
+        const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.72));
+        pages.push({
+          jpeg: new Uint8Array(await blob.arrayBuffer()),
+          width: canvas.width,
+          height: canvas.height
+        });
+      }
+      return buildPdfFromJpegs(pages);
+    } finally {
+      try { await doc.destroy(); } catch (e) { /* уже закрыт */ }
+    }
+  }
+
+  // Сохранение оптимизированного архива: все PDF перепаковываются в лёгкие
+  // JPEG-версии, остальные файлы (реестры и т.п.) кладутся как есть.
+  // Если архив содержит единственный PDF — сохраняется один PDF.
+  fsSaveArchiveBtn.addEventListener('click', async () => {
+    if (!window.JSZip) {
+      alert('Библиотека JSZip ещё не загрузилась, подождите пару секунд.');
+      return;
+    }
+    const files = collectFsFiles(viewerState.root);
+    if (!files.length) { alert('Сначала загрузите архив или PDF-файл.'); return; }
+    fsSaveArchiveBtn.disabled = true;
+    const started = performance.now();
+    try {
+      const pdfFiles = files.filter(f => f.ext === 'pdf');
+      const singlePdf = pdfFiles.length === 1 && files.length === 1;
+      const zip = singlePdf ? null : new JSZip();
+      let done = 0;
+      for (const f of files) {
+        done++;
+        if (f.ext === 'pdf') {
+          pdfStatus.textContent = `Сохранение архива: оптимизация «${f.name}» (${done} / ${files.length})…`;
+          const edits = (viewerState.openPdf && viewerState.openPdf.path === f.path)
+            ? {
+                pageOrder: viewerState.pageOrder,
+                deletedPages: viewerState.deletedPages,
+                pageRotations: viewerState.pageRotations,
+                pageNotes: viewerState.pageNotes,
+                pageHighlights: viewerState.pageHighlights,
+                pageTextEdits: viewerState.pageTextEdits
+              }
+            : null;
+          const pdfBytes = await optimizePdfBufferToPdf(f.buffer, edits);
+          if (singlePdf) {
+            const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = f.name.replace(/\.pdf$/i, '') + '_optimized.pdf';
+            a.click();
+            const sec = (performance.now() - started) / 1000;
+            pdfStatus.textContent = `Оптимизированный PDF сохранён за ${sec.toFixed(1)} с · ${(pdfBytes.length / 1024 / 1024).toFixed(2)} МБ`;
+          } else {
+            zip.file(f.path.replace(/\.pdf$/i, '') + '.pdf', pdfBytes);
+          }
+        } else if (zip) {
+          zip.file(f.path, f.buffer);
+        }
+      }
+      if (zip) {
+        pdfStatus.textContent = 'Сохранение архива: упаковка ZIP…';
+        const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'optimized_archive.zip';
+        a.click();
+        const sec = (performance.now() - started) / 1000;
+        pdfStatus.textContent = `Оптимизированный архив сохранён: файлов ${files.length} (PDF ${pdfFiles.length}) за ${sec.toFixed(1)} с · ${(blob.size / 1024 / 1024).toFixed(2)} МБ`;
+      }
+    } catch (err) {
+      console.error(err);
+      pdfStatus.textContent = 'Ошибка сохранения архива: ' + err.message;
+      alert('Не удалось сохранить оптимизированный архив: ' + err.message);
+    } finally {
+      fsSaveArchiveBtn.disabled = false;
+    }
+  });
+
   async function handleFiles(files) {
     if (!window.JSZip || !window.pdfjsLib || !window.XLSX) {
       alert('Библиотеки анализа еще загружаются, подождите 2-3 секунды и выберите файлы снова.');
@@ -3539,6 +5012,28 @@
       return;
     }
 
+    uploadedFiles = validFiles;
+    // Новый набор файлов — оба режима ещё не запускались
+    analysisStarted = false;
+    viewerStarted = false;
+    viewerState.opened = false;
+
+    if (appMode === 'viewer') {
+      // Режим «Оптимизация и просмотр»: файлы открываются в файловом менеджере,
+      // без анализа по параметрам.
+      viewerStarted = true;
+      openViewerFiles(validFiles);
+      return;
+    }
+
+    analysisStarted = true;
+    runAnalysis(validFiles);
+  }
+
+  // Анализ загруженных файлов (режим «Анализ документов»).
+  // Вызывается при загрузке файлов и при переключении вкладки, если файлы
+  // уже загружены — повторно выбирать файлы не нужно.
+  async function runAnalysis(validFiles) {
     clearLog();
     log(`Выбрано файлов: ${validFiles.length}`);
     validFiles.forEach(f => log(`  • ${f.name} (${(f.size / 1024 / 1024).toFixed(2)} МБ)`));
@@ -3599,11 +5094,14 @@
       return;
     }
 
+    let allStartedAt = 0;
     try {
       // Результаты показываем только теперь — после загрузки файлов
       setResultsVisible(true);
+      allStartedAt = performance.now();
       for (let i = 0; i < acceptedFiles.length; i++) {
         const f = acceptedFiles[i];
+        const archiveStartedAt = performance.now();
         log(`=== Архив ${i + 1} из ${acceptedFiles.length}: ${f.name} ===`);
         setProgress(
           (i / acceptedFiles.length) * 100,
@@ -3661,6 +5159,8 @@
         }
         copyBtn.disabled = false;
         updateDownloadButtons();
+        const archiveSec = (performance.now() - archiveStartedAt) / 1000;
+        log(`Архив «${f.name}» проверен за ${archiveSec.toFixed(1)} с`, 'ok');
       }
     } catch (err) {
       console.error(err);
@@ -3698,8 +5198,9 @@
       return;
     }
 
-    setProgress(100, `Проверка завершена · обработано архивов: ${archiveReports.length}`);
-    log(`Готово: обработано архивов — ${archiveReports.length}${rejectedFiles.length ? `, отклонено — ${rejectedFiles.length}` : ''}`, 'ok');
+    const totalSec = allStartedAt ? (performance.now() - allStartedAt) / 1000 : 0;
+    setProgress(100, `Проверка завершена · обработано архивов: ${archiveReports.length} · ${totalSec.toFixed(1)} с`);
+    log(`Готово: обработано архивов — ${archiveReports.length}${rejectedFiles.length ? `, отклонено — ${rejectedFiles.length}` : ''} · общее время проверки: ${totalSec.toFixed(1)} с`, 'ok');
     if (rejectedFiles.length) {
       log(`Отклонённые файлы (не выгрузки платёжных документов): ${rejectedFiles.join(', ')}`, 'err');
     }
