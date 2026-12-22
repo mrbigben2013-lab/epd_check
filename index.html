@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Сверка архива: PDF и Реестр Excel</title>
-  <meta name="app-version" content="1.7" />
+  <meta name="app-version" content="1.8" />
   <script defer src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <!-- xlsx-js-style: форк SheetJS с поддержкой стилей ячеек (заливка, перенос текста) -->
@@ -1160,9 +1160,18 @@
 </head>
 <body>
 <div class="version-wrap">
-      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 1.7</button>
+      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 1.8</button>
       <div class="version-tip" id="versionTip" role="tooltip">
-        <div class="version-tip-title">Что нового в версии 1.7</div>
+        <div class="version-tip-title">Что нового в версии 1.8</div>
+        <ul>
+          <li>PDF из ZIP <b>распаковывается прямо в воркере-анализаторе</b>: главный поток файл не читает и не копирует. Крупный PDF распаковывается один раз — воркер пробы отдаёт буфер, остальные потоки получают готовые копии. Следующий PDF <b>распаковывается заранее</b> в отдельном воркере, пока анализируется текущий.</li>
+          <li>PDF открывается <b>один раз</b>: структура документа читается в воркере (проба), главный поток не парсит xref повторно и не держит копию файла.</li>
+          <li>Собственный <b>синхронный inflate</b> для мелких потоков PDF (контент страницы, ToUnicode): без накладных расходов DecompressionStream на каждый поток.</li>
+          <li><b>RAR читается лениво</b>, как ZIP: файлы извлекаются по одному по мере проверки — архив 1.9 ГБ больше не распаковывается целиком в память (раньше это приводило к свопу на 8 ГБ ОЗУ).</li>
+          <li>Строки по координатам строятся <b>только когда нужны</b> (адреса/суммы/долг) — иначе страница разбирается по одному тексту.</li>
+          <li>Консоль не тормозит на больших архивах: в DOM держатся последние 3000 строк, прокрутка — раз в кадр. В логе — <b>профиль по фазам</b>: разбор / распаковка / анализ и время каждого архива.</li>
+        </ul>
+        <div class="version-tip-title" style="margin-top:8px;">Версия 1.7</div>
         <ul>
           <li><b>Собственный быстрый сканер PDF</b> для анализа: текст страниц читается напрямую из PDF (без pdf.js) — в разы быстрее, особенно на больших архивах.</li>
           <li>Разбор страницы (тип листа, долг, адреса, суммы) выполняется <b>в воркерах</b>, параллельно на всех потоках CPU; воркеры <b>переиспользуются</b> между файлами архива.</li>
@@ -1627,7 +1636,7 @@
         <h4>8. Индикатор прогресса и время проверки</h4>
         <ul>
           <li><b>Проверка приложенных тиражей ЕПД</b> — общий прогресс обработки всех загруженных архивов; под полосой видно текущий файл и число обработанных страниц.</li>
-          <li>Текст страниц читает <b>собственный быстрый сканер PDF</b> (без pdf.js): распаковка потоков и разбор страницы (тип листа, долг, адреса, суммы) идут параллельно в воркерах на всех потоках CPU. pdf.js подключается только для листов, которым нужна графика (пустой лист, лист без платёжного блока) или нестандартный шрифт. ZIP-архив читается <b>потоково</b> (в памяти только центральный каталог, файлы распаковываются по одному). В консоли видны время открытия PDF, строки «Оптимизация …» и время проверки каждого архива.</li>
+          <li>Текст страниц читает <b>собственный быстрый сканер PDF</b> (без pdf.js): распаковка потоков и разбор страницы (тип листа, долг, адреса, суммы) идут параллельно в воркерах на всех потоках CPU. pdf.js подключается только для листов, которым нужна графика (пустой лист, лист без платёжного блока) или нестандартный шрифт. ZIP-архив читается <b>потоково</b> (в памяти только центральный каталог), а PDF из него <b>распаковывается прямо в воркере</b> — главный поток файл не читает и не копирует. В консоли видны время открытия PDF, строки «Оптимизация …» и время проверки каждого архива.</li>
           <li>По завершении в консоль выводится <b>время проверки</b> каждого архива («Архив … проверен за N с») и общее время проверки всех архивов.</li>
         </ul>
       </section>
@@ -1890,6 +1899,11 @@
     }
   });
 
+  // Консоль: в архивах с десятками тысяч PDF строк очень много, поэтому
+  // держим в DOM только последние MAX_LOG_LINES и не пересчитываем вёрстку
+  // (scrollTop = scrollHeight) на каждой строке — только раз в кадр.
+  const MAX_LOG_LINES = 3000;
+  let logScrollPending = false;
   function log(message, type = '') {
     const line = document.createElement('div');
     line.className = 'log-line' + (type ? ' log-' + type : '');
@@ -1899,7 +1913,14 @@
     line.appendChild(time);
     line.appendChild(document.createTextNode(message));
     logBox.appendChild(line);
-    logBox.scrollTop = logBox.scrollHeight;
+    while (logBox.childElementCount > MAX_LOG_LINES) logBox.removeChild(logBox.firstElementChild);
+    if (!logScrollPending) {
+      logScrollPending = true;
+      requestAnimationFrame(() => {
+        logScrollPending = false;
+        logBox.scrollTop = logBox.scrollHeight;
+      });
+    }
     saveLogBtn.disabled = false;
   }
 
@@ -2872,6 +2893,9 @@
   // Если структура страницы необычная (шрифт без ToUnicode, незнакомый фильтр),
   // страница просто считается обычным путём через pdf.js.
   const FAST_PDF_SUPPORTED = typeof DecompressionStream === 'function';
+  // Профилирование сканера: сколько времени уходит на распаковку потоков
+  // (inflate) — нужно, чтобы в логе было видно узкое место на слабом ПК.
+  const fastProf = { inflateMs: 0 };
 
   function fastBytesToStr(b, start, end) {
     let s = '';
@@ -2879,11 +2903,222 @@
     return s;
   }
 
+  // Собственный inflate (RFC 1951), синхронный. Нужен для мелких потоков
+  // PDF (контент страницы, ToUnicode шрифта): у DecompressionStream на каждый
+  // вызов заметные накладные (Response + ReadableStream + промисы), а таких
+  // потоков в тираже десятки тысяч. На потоке в несколько КБ синхронный
+  // разбор в разы быстрее. Крупные потоки по-прежнему идут через нативный
+  // DecompressionStream — там важна скорость по байтам.
+  const FAST_INFLATE_JS_LIMIT = 128 * 1024;
+  const fastInflateJS = (() => {
+    const LBASE = new Uint16Array([3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258]);
+    const LEXT = new Uint8Array([0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0]);
+    const DBASE = new Uint16Array([1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577]);
+    const DEXT = new Uint8Array([0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13]);
+    const CLORDER = new Uint8Array([16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]);
+
+    // Дерево Хаффмана: канонический список символов + быстрая таблица на 9 бит
+    const makeTree = (lengths, nSym) => {
+      const count = new Int32Array(16);
+      for (let i = 0; i < nSym; i++) count[lengths[i]]++;
+      count[0] = 0;
+      const offs = new Int32Array(16);
+      let s = 0;
+      for (let len = 1; len <= 15; len++) { offs[len] = s; s += count[len]; }
+      const sym = new Uint16Array(s);
+      const pos = offs.slice();
+      for (let i = 0; i < nSym; i++) { const l = lengths[i]; if (l) sym[pos[l]++] = i; }
+      const nextCode = new Int32Array(16);
+      let code = 0;
+      for (let len = 1; len <= 15; len++) { code = (code + count[len - 1]) << 1; nextCode[len] = code; }
+      const table = new Int32Array(512);
+      for (let len = 1; len <= 9; len++) {
+        const c = count[len];
+        for (let j = 0; j < c; j++) {
+          const symbol = sym[offs[len] + j];
+          const codeVal = nextCode[len] + j;
+          // Код в потоке читается LSB-first — реверсируем len бит
+          let rev = 0;
+          for (let b = 0; b < len; b++) rev |= ((codeVal >> (len - 1 - b)) & 1) << b;
+          const entry = (len << 16) | symbol;
+          for (let k = rev; k < 512; k += (1 << len)) table[k] = entry;
+        }
+      }
+      return { count, sym, table };
+    };
+
+    // Фиксированные деревья (блоки type 1)
+    let fixedLit = null, fixedDist = null;
+    const getFixed = () => {
+      if (!fixedLit) {
+        const l = new Uint8Array(288);
+        for (let i = 0; i < 144; i++) l[i] = 8;
+        for (let i = 144; i < 256; i++) l[i] = 9;
+        for (let i = 256; i < 280; i++) l[i] = 7;
+        for (let i = 280; i < 288; i++) l[i] = 8;
+        fixedLit = makeTree(l, 288);
+        const d = new Uint8Array(32);
+        d.fill(5);
+        fixedDist = makeTree(d, 32);
+      }
+      return [fixedLit, fixedDist];
+    };
+
+    return function inflateRaw(src) {
+      const n = src.length;
+      // FlateDecode в PDF — это zlib-формат (RFC 1950): 2-байтный заголовок
+      // и контрольная сумма Adler-32 в конце (её не проверяем).
+      let p = 0;
+      if (n >= 2 && (src[0] & 0x0F) === 8 && (((src[0] << 8) | src[1]) % 31) === 0) {
+        if (src[1] & 0x20) throw new Error('inflate: dict');
+        p = 2;
+      }
+      let bb = 0, bc = 0;
+      let out = new Uint8Array(Math.max(1024, n * 3));
+      let o = 0;
+      const grow = (extra) => {
+        if (o + extra <= out.length) return;
+        let cap = out.length * 2;
+        while (cap < o + extra) cap *= 2;
+        const nb = new Uint8Array(cap);
+        nb.set(out.subarray(0, o));
+        out = nb;
+      };
+      const needBits = (k) => {
+        while (bc < k) {
+          if (p >= n) throw new Error('inflate: eof');
+          bb |= src[p++] << bc;
+          bc += 8;
+        }
+      };
+      const dropBits = (k) => { bb >>>= k; bc -= k; };
+      const getBits = (k) => {
+        needBits(k);
+        const v = bb & ((1 << k) - 1);
+        bb >>>= k; bc -= k;
+        return v;
+      };
+      const decode = (tree) => {
+        if (bc < 9 && p < n) needBits(9);
+        if (bc >= 9) {
+          const e = tree.table[bb & 511];
+          if (e) { dropBits(e >> 16); return e & 0xFFFF; }
+        }
+        // Код длиннее 9 бит (или хвост потока) — канонический разбор по битам
+        let code = 0, first = 0, index = 0;
+        const count = tree.count, sym = tree.sym;
+        for (let len = 1; len <= 15; len++) {
+          needBits(1);
+          code |= bb & 1; dropBits(1);
+          const c = count[len];
+          if (code - c < first) return sym[index + (code - first)];
+          index += c;
+          first += c;
+          first <<= 1;
+          code <<= 1;
+        }
+        throw new Error('inflate: bad code');
+      };
+
+      let last = 0;
+      while (!last) {
+        last = getBits(1);
+        const type = getBits(2);
+        if (type === 0) {
+          // Stored: выравнивание на байт и возврат недоиспользованных байт в поток
+          dropBits(bc & 7);
+          p -= bc >> 3; bb = 0; bc = 0;
+          if (p + 4 > n) throw new Error('inflate: eof');
+          const len = src[p] | (src[p + 1] << 8);
+          const nlen = src[p + 2] | (src[p + 3] << 8);
+          p += 4;
+          if ((len ^ 0xFFFF) !== nlen) throw new Error('inflate: stored');
+          if (p + len > n) throw new Error('inflate: eof');
+          grow(len);
+          out.set(src.subarray(p, p + len), o);
+          o += len; p += len;
+          continue;
+        }
+        let lit, dist;
+        if (type === 1) {
+          const f = getFixed(); lit = f[0]; dist = f[1];
+        } else if (type === 2) {
+          const hlit = getBits(5) + 257;
+          const hdist = getBits(5) + 1;
+          const hclen = getBits(4) + 4;
+          const clLens = new Uint8Array(19);
+          for (let i = 0; i < hclen; i++) clLens[CLORDER[i]] = getBits(3);
+          const clTree = makeTree(clLens, 19);
+          const lens = new Uint8Array(hlit + hdist);
+          let i = 0;
+          while (i < lens.length) {
+            const sym = decode(clTree);
+            if (sym < 16) lens[i++] = sym;
+            else if (sym === 16) {
+              const rep = getBits(2) + 3, v = lens[i - 1];
+              for (let k = 0; k < rep; k++) lens[i++] = v;
+            } else if (sym === 17) { i += getBits(3) + 3; }
+            else { i += getBits(7) + 11; }
+          }
+          lit = makeTree(lens.subarray(0, hlit), hlit);
+          dist = makeTree(lens.subarray(hlit), hdist);
+        } else {
+          throw new Error('inflate: block type');
+        }
+        for (;;) {
+          const sym = decode(lit);
+          if (sym < 256) { grow(1); out[o++] = sym; }
+          else if (sym === 256) break;
+          else {
+            const li = sym - 257;
+            const len = LBASE[li] + getBits(LEXT[li]);
+            const di = decode(dist);
+            const d = DBASE[di] + getBits(DEXT[di]);
+            if (d > o) throw new Error('inflate: distance');
+            grow(len);
+            const from = o - d;
+            if (d >= len) { out.copyWithin(o, from, from + len); o += len; }
+            else { for (let k = 0; k < len; k++) out[o + k] = out[from + k]; o += len; }
+          }
+        }
+      }
+      return out.subarray(0, o);
+    };
+  })();
+
   async function fastInflate(bytes) {
+    const started = performance.now();
+    if (bytes.length <= FAST_INFLATE_JS_LIMIT) {
+      try {
+        const res = fastInflateJS(bytes);
+        fastProf.inflateMs += performance.now() - started;
+        return res;
+      } catch (e) { /* разбор не сошёлся — нативный путь */ }
+    }
     const ds = new DecompressionStream('deflate');
     const stream = new Response(bytes).body.pipeThrough(ds);
     const buf = await new Response(stream).arrayBuffer();
+    fastProf.inflateMs += performance.now() - started;
     return new Uint8Array(buf);
+  }
+
+  // РАСПАКОВКА ФАЙЛА ИЗ ZIP ВНУТРИ ВОРКЕРА.
+  // Воркер получает File (Blob передаётся по ссылке, без копирования данных)
+  // и метаданные записи из центрального каталога, сам читает локальный
+  // заголовок и распаковывает deflate-raw нативным DecompressionStream.
+  // Главный поток при этом не читает и не копирует PDF вообще.
+  async function fastUnzipEntry(file, z) {
+    const lh = new Uint8Array(await file.slice(z.localOffset, z.localOffset + 30).arrayBuffer());
+    const dv = new DataView(lh.buffer, lh.byteOffset, lh.byteLength);
+    if (lh.length < 30 || dv.getUint32(0, true) !== 0x04034b50) throw new Error('ZIP: неверный локальный заголовок');
+    const lNameLen = dv.getUint16(26, true);
+    const lExtraLen = dv.getUint16(28, true);
+    const dataStart = z.localOffset + 30 + lNameLen + lExtraLen;
+    const raw = new Uint8Array(await file.slice(dataStart, dataStart + z.compSize).arrayBuffer());
+    if (z.method === 0) return raw;
+    if (z.method !== 8) throw new Error('ZIP: неподдерживаемый метод сжатия ' + z.method);
+    const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
   }
 
   // PNG-предиктор (Predictor >= 10) для потоков xref/ObjStm
@@ -3371,7 +3606,7 @@
       return out;
     }
     // Разбор контент-потока: возвращает items [{x, y, str}]
-    async parseContent(data, fonts, resources, ctm0, items, depth) {
+    async parseContent(data, fonts, resources, ctm0, items, depth, gfxIn) {
       const b = data, n = b.length;
       let p = 0;
       const st = [];
@@ -3380,6 +3615,23 @@
       let tm = [1, 0, 0, 1, 0, 0];
       let tlm = tm;
       let curFont = null, leading = 0;
+      // Графика страницы: изображения, векторные операции и кандидаты в QR-коды.
+      // Считается по тем же правилам, что и readPageGraphics (pdf.js), чтобы
+      // листы без платёжного блока классифицировались без pdf.js.
+      const gfx = gfxIn || { allImagesCount: 0, vectorOpsCount: 0, qrCandidates: [] };
+      const addImageRect = (x, y, w, h) => {
+        gfx.allImagesCount++;
+        const ww = Math.abs(w), hh = Math.abs(h);
+        const ratio = hh > 0 ? ww / hh : 0;
+        if (ratio >= 0.85 && ratio <= 1.15 && ww >= 45 && ww <= 140) {
+          for (let k = 0; k < gfx.qrCandidates.length; k++) {
+            const pt = gfx.qrCandidates[k];
+            const dx = pt.x - x, dy = pt.y - y;
+            if (dx * dx + dy * dy < 225) return;
+          }
+          gfx.qrCandidates.push({ x, y, w: ww, h: hh });
+        }
+      };
 
       const pushText = (arr, len) => {
         const fm = curFont !== null ? fonts.get(curFont) : null;
@@ -3571,7 +3823,8 @@
             st.length = 0; break;
           }
           case 'Do': {
-            // Форма (Form XObject) может содержать собственный текст — разбираем
+            // Форма (Form XObject) может содержать собственный текст — разбираем;
+            // изображение — учитываем в графике (размер и позиция по матрице)
             const name = st[st.length - 1];
             st.length = 0;
             if (typeof name === 'string' && name[0] === '/' && depth < 4 && resources instanceof Map) {
@@ -3579,26 +3832,64 @@
               if (xobjs instanceof Map) {
                 const xr = xobjs.get(name.slice(1));
                 const xo = xr && xr.__ref ? await this.getObj(xr.__ref[0]) : null;
-                if (xo && xo.dict && (await this.resolve(xo.dict.get('Subtype'))) === '/Form') {
-                  let subRes = await this.resolve(xo.dict.get('Resources'));
-                  if (!(subRes instanceof Map)) subRes = resources;
-                  const subFonts = await this.loadFonts(subRes);
-                  let fm = [1, 0, 0, 1, 0, 0];
-                  const mat = await this.resolve(xo.dict.get('Matrix'));
-                  if (Array.isArray(mat) && mat.length >= 6) fm = mat.slice(0, 6).map(Number);
-                  const m0 = fm[0], m1 = fm[1], m2 = fm[2], m3 = fm[3], m4 = fm[4], m5 = fm[5];
-                  const nctm = [
-                    m0 * ctm[0] + m1 * ctm[2], m0 * ctm[1] + m1 * ctm[3],
-                    m2 * ctm[0] + m3 * ctm[2], m2 * ctm[1] + m3 * ctm[3],
-                    m4 * ctm[0] + m5 * ctm[2] + ctm[4], m4 * ctm[1] + m5 * ctm[3] + ctm[5]
-                  ];
-                  const subData = await this.decodeStream(xo.dict, xo.stream);
-                  await this.parseContent(subData, subFonts, subRes, nctm, items, depth + 1);
+                if (xo && xo.dict) {
+                  const subType = await this.resolve(xo.dict.get('Subtype'));
+                  if (subType === '/Form') {
+                    let subRes = await this.resolve(xo.dict.get('Resources'));
+                    if (!(subRes instanceof Map)) subRes = resources;
+                    const subFonts = await this.loadFonts(subRes);
+                    let fm = [1, 0, 0, 1, 0, 0];
+                    const mat = await this.resolve(xo.dict.get('Matrix'));
+                    if (Array.isArray(mat) && mat.length >= 6) fm = mat.slice(0, 6).map(Number);
+                    const m0 = fm[0], m1 = fm[1], m2 = fm[2], m3 = fm[3], m4 = fm[4], m5 = fm[5];
+                    const nctm = [
+                      m0 * ctm[0] + m1 * ctm[2], m0 * ctm[1] + m1 * ctm[3],
+                      m2 * ctm[0] + m3 * ctm[2], m2 * ctm[1] + m3 * ctm[3],
+                      m4 * ctm[0] + m5 * ctm[2] + ctm[4], m4 * ctm[1] + m5 * ctm[3] + ctm[5]
+                    ];
+                    const subData = await this.decodeStream(xo.dict, xo.stream);
+                    await this.parseContent(subData, subFonts, subRes, nctm, items, depth + 1, gfx);
+                  } else if (subType === '/Image') {
+                    // Как в readPageGraphics: изображение рисуется в единичном
+                    // квадрате, размер на странице задаёт матрица (a, d)
+                    addImageRect(ctm[4], ctm[5], ctm[0], ctm[3]);
+                  }
                 }
               }
             }
             break;
           }
+          case 'BI': {
+            // Inline-изображение: BI <параметры> ID <двоичные данные> EI.
+            // Пропускаем данные до EI, чтобы не разбирать их как операторы.
+            gfx.allImagesCount++;
+            // ищем слово ID
+            let found = false;
+            while (p < n) {
+              if (b[p] === 73 && b[p + 1] === 68 && (p === 0 || fastIsWs(b[p - 1])) &&
+                  (p + 2 >= n || fastIsWs(b[p + 2]) || fastIsDelim(b[p + 2]))) {
+                p += 2; found = true; break;
+              }
+              p++;
+            }
+            if (found) {
+              if (b[p] === 32 || b[p] === 10 || b[p] === 13) p++;
+              // ищем EI: перед ним пробельный символ, после — разделитель/конец
+              while (p + 1 < n) {
+                if (b[p] === 69 && b[p + 1] === 73 && fastIsWs(b[p - 1]) &&
+                    (p + 2 >= n || fastIsWs(b[p + 2]) || fastIsDelim(b[p + 2]))) {
+                  p += 2; break;
+                }
+                p++;
+              }
+            }
+            st.length = 0;
+            break;
+          }
+          case 'S': case 's': case 'f': case 'F': case 'f*':
+          case 'B': case 'B*': case 'b': case 'b*':
+            gfx.vectorOpsCount++;
+            st.length = 0; break;
           default:
             st.length = 0; break;
         }
@@ -3644,7 +3935,7 @@
         const o = await this.getObj(contentsRef.__ref[0]);
         if (o && o.stream) chunks.push(await this.decodeStream(o.dict, o.stream));
       }
-      if (!chunks.length) return { items: [], rotate: pg.rotate };
+      if (!chunks.length) return { items: [], rotate: pg.rotate, gfx: { allImagesCount: 0, vectorOpsCount: 0, qrCandidates: [] } };
       let data;
       if (chunks.length === 1) data = chunks[0];
       else {
@@ -3655,8 +3946,9 @@
         for (const c of chunks) { data.set(c, pp); pp += c.length; }
       }
       const items = [];
-      await this.parseContent(data, fonts, resources, [1, 0, 0, 1, 0, 0], items, 0);
-      return { items, rotate: pg.rotate };
+      const gfx = { allImagesCount: 0, vectorOpsCount: 0, qrCandidates: [] };
+      await this.parseContent(data, fonts, resources, [1, 0, 0, 1, 0, 0], items, 0, gfx);
+      return { items, rotate: pg.rotate, gfx };
     }
   }
 
@@ -3803,12 +4095,23 @@
     };
   }
 
+  // Нужны ли строки по координатам для этой страницы. Если не нужны
+  // (адреса и суммы не собираются, слова «задолженность» в тексте нет) —
+  // сортировка и склейка строк не выполняются: экономим время на каждой странице.
+  function epdNeedLines(textStr, mode, collectAddresses, collectAmounts) {
+    if (mode === 'debt') return textStr.length > 0 && (collectAddresses || collectAmounts);
+    return (mode !== 'bare' && /задолженност/i.test(textStr)) ||
+      (collectAddresses && /АДРЕС/i.test(textStr)) ||
+      !!collectAmounts;
+  }
+
   // Анализ страницы по строкам текста быстрого сканера.
   // textStr — весь текст страницы через пробел, lines — строки [{y, text}].
+  // gfx — графика страницы от сканера { allImagesCount, vectorOpsCount, qrCandidates }:
+  // если она есть, листы без платёжного блока классифицируются без pdf.js.
   // Возвращает результат того же вида, что analyzeEpdPageFast, либо
-  // { needGraphics: true } — тогда страницу считает pdf.js (нужна графика:
-  // пустой лист или лист без платёжного блока).
-  function analyzeEpdPageFromLines(textStr, lines, mode, collectAddresses, collectAmounts, stats, itemsCount) {
+  // { needGraphics: true } — тогда страницу считает pdf.js.
+  function analyzeEpdPageFromLines(textStr, lines, mode, collectAddresses, collectAmounts, stats, itemsCount, gfx) {
     const isBare = mode === 'bare';
     if (stats) { stats.items += itemsCount || 0; stats.chars += textStr.length; }
     const hasPaymentBlock = PAYMENT_BLOCK_RE.test(textStr);
@@ -3821,12 +4124,15 @@
         if (collectAmounts) amounts = extractPageAmounts(lines, { debtMode: true });
       }
       if (hasPaymentBlock) { if (stats) stats.pages++; return { kind: 'qr', debt: false, addresses, amounts }; }
-      return { needGraphics: true };
+      if (!gfx) return { needGraphics: true };
+      if (stats) { stats.pages++; stats.gfxPages++; }
+      if (textStr.length === 0 && gfx.allImagesCount === 0 && gfx.vectorOpsCount <= 2) {
+        return { kind: 'empty', debt: false, addresses, amounts };
+      }
+      return { kind: gfx.qrCandidates.length > 0 ? 'qr' : 'none', debt: false, addresses, amounts };
     }
 
-    const needLines = (!isBare && /задолженност/i.test(textStr)) ||
-      (collectAddresses && /АДРЕС/i.test(textStr)) ||
-      collectAmounts;
+    const needLines = epdNeedLines(textStr, mode, collectAddresses, collectAmounts);
 
     if (hasPaymentBlock) {
       if (stats) stats.pages++;
@@ -3841,7 +4147,22 @@
         ? { kind: 'qr2', debt: false, addresses, amounts }
         : { kind: 'qr1', debt, addresses, amounts };
     }
-    return { needGraphics: true };
+    // Платёжного блока нет — тип определяем по графике (без pdf.js)
+    if (!gfx) return { needGraphics: true };
+    if (stats) { stats.pages++; stats.gfxPages++; }
+    if (textStr.length === 0 && gfx.allImagesCount === 0 && gfx.vectorOpsCount <= 2) {
+      return { kind: 'empty', debt: false, addresses: [], amounts: null };
+    }
+    const textInfo = needLines
+      ? analyzePageLines(lines, collectAddresses, collectAmounts)
+      : null;
+    const addresses = textInfo ? textInfo.addresses : [];
+    const amounts = textInfo ? textInfo.amounts : null;
+    const debt = isBare ? false : (textInfo ? textInfo.debt : false);
+    const qrCount = gfx.qrCandidates.length;
+    if (qrCount === 1) return { kind: 'qr1', debt, addresses, amounts };
+    if (qrCount >= 2) return { kind: 'qr2', debt: false, addresses, amounts };
+    return { kind: 'qr0', debt: false, addresses, amounts };
   }
 
   // Быстрый анализ всех страниц PDF (сканера без pdf.js).
@@ -3868,7 +4189,7 @@
       sliceScriptSrc('// Признак «Долг за предыдущие периоды» по уже собранным строкам:', '// Разбор графических операторов страницы:'),
       sliceScriptSrc('// --- Разбор текста страницы ЕПД (общий для главного потока и воркера) ---', '// Нормализация текста в pdf.js'),
       sliceScriptSrc('// ===================== БЫСТРЫЙ СКАНЕР PDF =====================', '// Сбор результата одной страницы в общий результат анализа.'),
-      sliceScriptSrc('// Анализ страницы по строкам текста быстрого сканера.', '// Код быстрого сканера для воркера')
+      sliceScriptSrc('// Нужны ли строки по координатам для этой страницы', '// Код быстрого сканера для воркера')
     ];
     _fastLibSrcCache = parts.every(p => p.length > 0) ? parts.join('\n') : '';
     return _fastLibSrcCache;
@@ -3889,30 +4210,62 @@
       if (msg.type === 'init') {
         doc = new FastPdfDoc(new Uint8Array(msg.buffer));
         await doc.init();
-        self.postMessage({ type: 'ready', pages: doc.pages.length });
+        let outline = { streets: 0, houses: 0 };
+        if (msg.wantOutline) {
+          try { outline = await doc.getOutlineCounts(); } catch (e) { /* оглавления нет */ }
+        }
+        self.postMessage({ type: 'ready', pages: doc.pages.length, outline: outline });
+      } else if (msg.type === 'initZip') {
+        // PDF распаковывается прямо здесь, из ZIP-архива: главный поток
+        // файл не читает и не копирует.
+        const t0 = performance.now();
+        const bytes = await fastUnzipEntry(msg.file, msg.entry);
+        doc = new FastPdfDoc(bytes);
+        await doc.init();
+        let outline = { streets: 0, houses: 0 };
+        if (msg.wantOutline) {
+          try { outline = await doc.getOutlineCounts(); } catch (e) { /* оглавления нет */ }
+        }
+        self.postMessage({ type: 'ready', pages: doc.pages.length, outline: outline, unpackMs: performance.now() - t0 });
+      } else if (msg.type === 'takeBytes') {
+        // Отдать распакованный PDF главному потоку (transfer, без копии):
+        // документ в этом воркере закрывается, а главный раздаст копии
+        // остальным потокам — так PDF распаковывается один раз, а не на
+        // каждый воркер.
+        if (!doc) throw new Error('нет открытого документа');
+        const buf = doc.b.buffer;
+        doc = null;
+        self.postMessage({ type: 'bytes', buffer: buf }, [buf]);
       } else if (msg.type === 'reset') {
         // Документ больше не нужен — освобождаем копию PDF из памяти воркера
         doc = null;
         self.postMessage({ type: 'reset' });
       } else if (msg.type === 'pages') {
         const out = [];
-        const st = { pages: 0, gfxPages: 0, textMs: 0, gfxMs: 0, items: 0, chars: 0 };
+        const st = { pages: 0, gfxPages: 0, textMs: 0, gfxMs: 0, items: 0, chars: 0, parseMs: 0, analyzeMs: 0, inflateMs: 0 };
+        fastProf.inflateMs = 0;
         for (const idx of msg.pages) {
           try {
+            const t0 = performance.now();
             const info = await doc.getPageItems(idx);
+            const t1 = performance.now();
             const items = info.items;
             let textStr = '';
             for (let i = 0; i < items.length; i++) { if (i) textStr += ' '; textStr += items[i].str; }
             textStr = textStr.trim();
             const vp = info.rotate ? fastViewportTransform(info.rotate) : null;
-            const lines = buildPageLines({ items }, vp);
+            const lines = epdNeedLines(textStr, msg.mode, msg.collectAddresses, msg.collectAmounts)
+              ? buildPageLines({ items }, vp) : [];
             // Разбор страницы (тип, долг, адреса, суммы) — здесь, в воркере
-            const res = analyzeEpdPageFromLines(textStr, lines, msg.mode, msg.collectAddresses, msg.collectAmounts, st, items.length);
+            const res = analyzeEpdPageFromLines(textStr, lines, msg.mode, msg.collectAddresses, msg.collectAmounts, st, items.length, info.gfx);
+            st.parseMs += t1 - t0;
+            st.analyzeMs += performance.now() - t1;
             out.push({ idx: idx, res: res });
           } catch (e) {
             out.push({ idx: idx, error: String((e && e.message) || e) });
           }
         }
+        st.inflateMs = fastProf.inflateMs;
         self.postMessage({ type: 'result', out: out, stats: st });
       }
     } catch (e) {
@@ -3926,7 +4279,7 @@
     return new Promise((resolve, reject) => {
       const onMsg = (ev) => {
         const d = ev.data;
-        if (!d || (d.type !== 'result' && d.type !== 'ready' && d.type !== 'error')) return;
+        if (!d || (d.type !== 'result' && d.type !== 'ready' && d.type !== 'error' && d.type !== 'bytes')) return;
         worker.removeEventListener('message', onMsg);
         worker.removeEventListener('error', onErr);
         if (d.type === 'error') reject(new Error(d.message || 'ошибка воркера'));
@@ -3943,14 +4296,23 @@
   }
 
   // Сколько воркеров быстрого сканера запускать. Каждый держит копию PDF,
-  // поэтому ограничиваем суммарную память (~400 МБ).
+  // поэтому ограничиваем суммарную память. Лимит зависит от объёма ОЗУ
+  // (navigator.deviceMemory, ГБ): на 8 ГБ можно держать больше копий, чем
+  // на 4 ГБ, и крупные PDF получают больше потоков вместо одного.
+  function fastMemoryBudget() {
+    const mem = Number(navigator.deviceMemory) || 8; // ГБ, Chrome округляет до 0.25/0.5/1/2/4/8
+    if (mem <= 2) return 200 * 1024 * 1024;
+    if (mem <= 4) return 500 * 1024 * 1024;
+    if (mem <= 8) return 1200 * 1024 * 1024;
+    return 2000 * 1024 * 1024;
+  }
   function fastWorkerCount(numPages, byteLength) {
     const hw = navigator.hardwareConcurrency || 4;
     let n = Math.min(6, Math.max(1, hw));
     if (numPages < 60) n = 1;
     // На маленьких PDF воркеров меньше, чем страниц: иначе часть простаивает
     n = Math.min(n, Math.max(1, Math.ceil(numPages / 24)));
-    n = Math.min(n, Math.max(1, Math.floor((400 * 1024 * 1024) / Math.max(1, byteLength))));
+    n = Math.min(n, Math.max(1, Math.floor(fastMemoryBudget() / Math.max(1, byteLength))));
     return n;
   }
 
@@ -3985,6 +4347,114 @@
     return pool.workers.slice(0, n);
   }
 
+  // ПУЛ РАСПАКОВЩИКОВ ZIP. Пока воркеры анализа читают текущий PDF, отдельный
+  // воркер заранее читает и распаковывает следующий файл из архива: чтение с
+  // диска и распаковка перекрываются с анализом. Готовый ArrayBuffer
+  // передаётся в главный поток без копии (transfer).
+  let _unzipPool = null;
+  function buildUnzipWorkerSource() {
+    const lib = getFastLibSrc();
+    if (!lib) return '';
+    return lib + `
+;(function () {
+  self.onmessage = async function (ev) {
+    const msg = ev.data;
+    try {
+      if (msg.type === 'unzip') {
+        const bytes = await fastUnzipEntry(msg.file, msg.entry);
+        self.postMessage({ type: 'bytes', buffer: bytes.buffer }, [bytes.buffer]);
+      }
+    } catch (e) {
+      self.postMessage({ type: 'error', message: String((e && e.message) || e) });
+    }
+  };
+})();`;
+  }
+  function getUnzipPool() {
+    if (_unzipPool) return _unzipPool;
+    const src = buildUnzipWorkerSource();
+    if (!src) return null;
+    try {
+      const blob = new Blob([src], { type: 'application/javascript' });
+      const url = URL.createObjectURL(blob);
+      // Один распаковщик: он готовит только следующий файл, чтобы не
+      // отнимать ядра у воркеров анализа.
+      _unzipPool = { url, workers: [], busy: new Set(), size: 1 };
+    } catch (e) {
+      _unzipPool = null;
+    }
+    return _unzipPool;
+  }
+  function destroyUnzipPool() {
+    if (!_unzipPool) return;
+    for (const w of _unzipPool.workers) { try { w.terminate(); } catch (e) { /* уже закрыт */ } }
+    try { URL.revokeObjectURL(_unzipPool.url); } catch (e) { /* уже отозван */ }
+    _unzipPool = null;
+  }
+  // Распаковать запись ZIP в свободном воркере пула. Возвращает ArrayBuffer
+  // или null (тогда файл распакует воркер анализа).
+  async function unzipEntryInWorker(zipSrc) {
+    const pool = getUnzipPool();
+    if (!pool || typeof Worker !== 'function') return null;
+    let w = pool.workers.find(x => !pool.busy.has(x));
+    if (!w) {
+      if (pool.workers.length >= pool.size) return null; // пул занят
+      try { w = new Worker(pool.url); } catch (e) { return null; }
+      pool.workers.push(w);
+    }
+    pool.busy.add(w);
+    try {
+      const res = await fastWorkerCall(w, { type: 'unzip', file: zipSrc.file, entry: zipSrc.entry }, []);
+      return res.buffer || null;
+    } catch (e) {
+      return null;
+    } finally {
+      pool.busy.delete(w);
+    }
+  }
+
+  // ПРОБА PDF В ВОРКЕРЕ. Открывает документ в первом воркере пула и
+  // возвращает число страниц и оглавление. Нужна, чтобы главный поток не
+  // открывал PDF заново (не парсил xref второй раз и не держал копию).
+  // Воркер после пробы уже инициализирован — анализ его переиспользует.
+  async function fastPoolProbe(rawBuffer) {
+    const shared = getFastPool();
+    if (!shared || typeof Worker !== 'function') return null;
+    let w;
+    try { w = ensureFastWorkers(shared, 1)[0]; } catch (e) { destroyFastPool(); return null; }
+    try {
+      const copy = new Uint8Array(rawBuffer.slice(0));
+      const res = await fastWorkerCall(w, { type: 'init', buffer: copy.buffer, wantOutline: true }, [copy.buffer]);
+      shared.probed = { worker: w, pages: res.pages, outline: res.outline || { streets: 0, houses: 0 } };
+      return shared.probed;
+    } catch (e) {
+      destroyFastPool();
+      return null;
+    }
+  }
+
+  // ТА ЖЕ ПРОБА, НО ИЗ ZIP: воркер сам читает и распаковывает файл из архива.
+  // Главный поток PDF не видит вообще — ни распаковки, ни копий буфера.
+  async function fastPoolProbeZip(zipSrc) {
+    const shared = getFastPool();
+    if (!shared || typeof Worker !== 'function') return null;
+    let w;
+    try { w = ensureFastWorkers(shared, 1)[0]; } catch (e) { destroyFastPool(); return null; }
+    try {
+      const res = await fastWorkerCall(w, { type: 'initZip', file: zipSrc.file, entry: zipSrc.entry, wantOutline: true }, []);
+      shared.probed = {
+        worker: w,
+        pages: res.pages,
+        outline: res.outline || { streets: 0, houses: 0 },
+        unpackMs: res.unpackMs || 0
+      };
+      return shared.probed;
+    } catch (e) {
+      destroyFastPool();
+      return null;
+    }
+  }
+
   // Страница через pdf.js (нужна графика или нестандартный шрифт).
   // getMainPdf — функция, открывающая pdf.js-документ по требованию:
   // если все страницы разобраны быстрым сканером, pdf.js вообще не открывается.
@@ -4011,7 +4481,7 @@
     const shared = getFastPool();
     if (!shared) return null;
     const result = emptyAnalysisResult();
-    const stats = { pages: 0, gfxPages: 0, textMs: 0, gfxMs: 0, items: 0, chars: 0 };
+    const stats = { pages: 0, gfxPages: 0, textMs: 0, gfxMs: 0, items: 0, chars: 0, parseMs: 0, analyzeMs: 0, inflateMs: 0 };
     let done = 0, fastPages = 0, pdfJsPages = 0;
     let workers;
     try {
@@ -4020,19 +4490,39 @@
       destroyFastPool();
       return null;
     }
-    // Каждому воркеру — своя копия буфера (передаётся с переносом)
+    // Каждому воркеру — своя копия буфера (передаётся с переносом).
+    // Воркер, уже открывший этот PDF в пробе, не инициализируется повторно.
+    // В ZIP-режиме PDF распаковывается один раз: воркер пробы отдаёт
+    // распакованный буфер (transfer, без копии), и остальные потоки получают
+    // уже готовые копии — без повторной распаковки на каждый воркер.
+    let probed = shared.probed && workers.includes(shared.probed.worker) ? shared.probed.worker : null;
+    const zipSrc = hooks.zipSource || null;
+    let buf = rawBuffer;
+    if (zipSrc && probed && workers.length > 1) {
+      try {
+        const bres = await fastWorkerCall(probed, { type: 'takeBytes' });
+        buf = bres.buffer;
+        probed = null; // воркер закрыл документ и получит копию как остальные
+      } catch (e) { /* не вышло — остальные распакуют сами */ }
+    }
     try {
       await Promise.all(workers.map(w => {
-        const copy = new Uint8Array(rawBuffer.slice(0));
+        if (w === probed) return Promise.resolve();
+        if (zipSrc && !buf) {
+          return fastWorkerCall(w, { type: 'initZip', file: zipSrc.file, entry: zipSrc.entry }, []);
+        }
+        const copy = new Uint8Array(buf.slice(0));
         return fastWorkerCall(w, { type: 'init', buffer: copy.buffer }, [copy.buffer]);
       }));
     } catch (e) {
       destroyFastPool();
       return null;
     }
+    shared.probed = null;
 
-    // Батч меньше на маленьких документах — чтобы все воркеры получили работу
-    const batchSize = numPages >= 240 ? 24 : 8;
+    // Батч адаптивный: на маленьких документах меньше, чтобы все воркеры
+    // получили работу, и чтобы в конце не было длинного «хвоста» из одной пачки
+    const batchSize = Math.max(4, Math.min(24, Math.ceil(numPages / Math.max(1, nWorkers * 6))));
     let nextIdx = 0;
     const takeBatch = () => {
       if (nextIdx >= numPages) return null;
@@ -4068,6 +4558,9 @@
             stats.gfxPages += msg.stats.gfxPages;
             stats.items += msg.stats.items;
             stats.chars += msg.stats.chars;
+            stats.parseMs += msg.stats.parseMs || 0;
+            stats.analyzeMs += msg.stats.analyzeMs || 0;
+            stats.inflateMs += msg.stats.inflateMs || 0;
           }
           for (const item of msg.out) {
             let r = null;
@@ -4110,7 +4603,26 @@
     const mode = hooks.mode || 'payment';
     const collectAddresses = !!hooks.collectAddresses;
     const collectAmounts = !!hooks.collectAmounts;
-    // Документ мог быть уже открыт в процессе обработки файла — не открываем заново
+    // ZIP-режим: буфера в главном потоке нет — воркеры распаковывают сами.
+    const zipSrc = hooks.zipSource || null;
+    const byteLength = rawBuffer ? rawBuffer.byteLength : (zipSrc ? zipSrc.size : 0);
+    // Несколько воркеров: страницы читаются параллельно. Главный поток
+    // PDF не открывает — документ уже открыт в воркере (проба) или откроется
+    // там при инициализации, так что xref парсится один раз, а не дважды.
+    const nWorkers = fastWorkerCount(numPages, byteLength);
+    if (typeof Worker === 'function' && (nWorkers > 1 || zipSrc)) {
+      const fastRes = await analyzePdfPagesFastWorkers(rawBuffer, numPages, getMainPdf, hooks, nWorkers);
+      if (fastRes) return fastRes;
+    }
+    // Проба не понадобилась (например, документ маленький и пошёл однопоточным
+    // путём) — освобождаем копию PDF в воркере.
+    const sharedPool = getFastPool();
+    if (sharedPool && sharedPool.probed) {
+      try { sharedPool.probed.worker.postMessage({ type: 'reset' }); } catch (e) { /* воркер упал */ }
+      sharedPool.probed = null;
+    }
+    // Однопоточный путь (или воркеры недоступны): документ в главном потоке
+    if (!rawBuffer) return null; // буфера нет — путь через pdf.js
     let doc = hooks.fastDoc || null;
     if (!doc) {
       try {
@@ -4121,28 +4633,28 @@
         return null; // структура нестандартная — обычный путь
       }
     }
-    // Несколько воркеров: страницы читаются параллельно
-    const nWorkers = fastWorkerCount(numPages, rawBuffer.byteLength);
-    if (nWorkers > 1 && typeof Worker === 'function') {
-      const fastRes = await analyzePdfPagesFastWorkers(rawBuffer, numPages, getMainPdf, hooks, nWorkers);
-      if (fastRes) return fastRes;
-    }
     const result = emptyAnalysisResult();
-    const stats = { pages: 0, gfxPages: 0, textMs: 0, gfxMs: 0, items: 0, chars: 0 };
+    const stats = { pages: 0, gfxPages: 0, textMs: 0, gfxMs: 0, items: 0, chars: 0, parseMs: 0, analyzeMs: 0, inflateMs: 0 };
     let done = 0;
     let fastPages = 0, pdfJsPages = 0;
+    fastProf.inflateMs = 0;
     for (let idx = 0; idx < numPages; idx++) {
       const q = idx + 1;
       let res = null;
       try {
+        const t0 = performance.now();
         const info = await doc.getPageItems(idx);
+        const t1 = performance.now();
         const items = info.items;
         let textStr = '';
         for (let i = 0; i < items.length; i++) { if (i) textStr += ' '; textStr += items[i].str; }
         textStr = textStr.trim();
         const vp = info.rotate ? fastViewportTransform(info.rotate) : null;
-        const lines = buildPageLines({ items }, vp);
-        res = analyzeEpdPageFromLines(textStr, lines, mode, collectAddresses, collectAmounts, stats, items.length);
+        const lines = epdNeedLines(textStr, mode, collectAddresses, collectAmounts)
+          ? buildPageLines({ items }, vp) : [];
+        res = analyzeEpdPageFromLines(textStr, lines, mode, collectAddresses, collectAmounts, stats, items.length, info.gfx);
+        stats.parseMs += t1 - t0;
+        stats.analyzeMs += performance.now() - t1;
         if (res && res.needGraphics) res = null;
         else fastPages++;
       } catch (e) {
@@ -4159,6 +4671,7 @@
       // Уступаем главному потоку, чтобы интерфейс не подвисал
       if ((idx & 31) === 31) await new Promise(r => setTimeout(r, 0));
     }
+    stats.inflateMs = fastProf.inflateMs;
     result.stats = stats;
     result.fastPages = fastPages;
     result.pdfJsPages = pdfJsPages;
@@ -4178,7 +4691,7 @@
     // БЫСТРЫЙ ПУТЬ: текст страниц читается своим сканером (без pdf.js).
     // Если структура PDF нестандартная — сканер вернёт null, и ниже
     // отработает обычный путь через pdf.js.
-    if (hooks.fast && rawBuffer) {
+    if (hooks.fast && (rawBuffer || hooks.zipSource)) {
       const fastRes = await analyzePdfPagesFast(rawBuffer, numPages, async () => mainPdf, hooks);
       if (fastRes) return fastRes;
     }
@@ -4353,6 +4866,56 @@
     return result;
   }
 
+  // ЛЕНИВОЕ ЧТЕНИЕ RAR (для анализа). Как и у ZIP, в памяти остаётся только
+  // сам архив, а файлы извлекаются по одному по мере проверки: иначе архив
+  // 1.9 ГБ превращается в 1.9 ГБ + столько же распакованных PDF и уходит
+  // в своп на машинах с 8 ГБ ОЗУ.
+  // Для solid-архивов извлечение одного файла требует распаковки с начала,
+  // поэтому такие (редкие) архивы распаковываются сразу целиком.
+  async function extractRarEntries(arrayBuffer) {
+    if (!window.__createRarExtractor) {
+      await loadRarExtractor();
+    }
+    const extractor = await window.__createRarExtractor({
+      wasmBinary: _wasmCache,
+      data: arrayBuffer
+    });
+    const list = extractor.getFileList();
+    const headers = [];
+    for (const h of list.fileHeaders) {
+      if (!h.flags.directory && !h.name.startsWith('__MACOSX')) {
+        headers.push({ name: h.name, size: h.unpSize });
+      }
+    }
+    const solid = !!(list.arcHeader && list.arcHeader.flags && list.arcHeader.flags.solid);
+    if (solid || !headers.length) {
+      // solid: последовательная распаковка, как раньше
+      const out = [];
+      for (const file of extractor.extract().files) {
+        if (file.fileHeader.flags.directory || file.fileHeader.name.startsWith('__MACOSX')) continue;
+        out.push({ name: file.fileHeader.name, buffer: file.extraction.buffer });
+      }
+      return out;
+    }
+    // Обычный (не solid) архив: файл извлекается по требованию
+    const cache = new Map();
+    return headers.map(h => ({
+      name: h.name,
+      size: h.size,
+      load: async () => {
+        if (cache.has(h.name)) {
+          const b = cache.get(h.name);
+          cache.delete(h.name);
+          return b;
+        }
+        for (const file of extractor.extract({ files: [h.name] }).files) {
+          if (file.fileHeader.name === h.name) return file.extraction.buffer;
+        }
+        throw new Error('RAR: файл не найден в архиве — ' + h.name);
+      }
+    }));
+  }
+
   // ================== ПОТОКОВОЕ ЧТЕНИЕ ZIP ==================
   // JSZip.loadAsync(file) читает весь архив в память (ArrayBuffer): для
   // архива 1-2 ГБ это гигабайты ОЗУ и уход в своп на машинах с 8 ГБ.
@@ -4478,7 +5041,11 @@
     return entries.map(e => ({
       name: e.name,
       size: e.uncompSize,
-      load: () => readEntry(e)
+      load: () => readEntry(e),
+      // Метаданные записи для распаковки прямо в воркере: воркер получает
+      // File (Blob передаётся по ссылке, без копирования) и сам читает
+      // и распаковывает нужный файл — главный поток PDF не трогает.
+      zip: { file, entry: { localOffset: e.localOffset, compSize: e.compSize, method: e.method }, size: e.uncompSize }
     }));
   }
 
@@ -4536,10 +5103,11 @@
       extractedFiles = wanted;
       log(`  содержимое: файлов ${extractedFiles.length} — распаковка по одному, по мере проверки`);
     } else if (ext === 'rar') {
-      log(`Распаковка RAR: ${file.name}...`);
-      setProgress(0, `Распаковка ${file.name}…`);
+      log(`Чтение RAR: ${file.name}...`);
+      setProgress(0, `Чтение ${file.name}…`);
       const buf = await file.arrayBuffer();
-      extractedFiles = await extractRarFiles(buf);
+      extractedFiles = await extractRarEntries(buf);
+      log(`  RAR прочитан: файлов ${extractedFiles.length} — распаковка по одному, по мере проверки`);
     }
 
     const pdfItems = extractedFiles.filter(i => i.name.toLowerCase().endsWith('.pdf'));
@@ -4568,10 +5136,29 @@
     // Конвейер распаковки: пока анализируется текущий PDF, следующий файл
     // уже распаковывается из архива в фоне (DecompressionStream асинхронный) —
     // распаковка и анализ перекрываются по времени.
+    // PDF из ZIP в главном потоке не распаковываются: это делают воркеры
+    // (см. fastPoolProbeZip), поэтому prefetch для них — лишняя работа.
+    const zipWorkerFast = FAST_PDF_SUPPORTED && typeof Worker === 'function'
+      && (navigator.hardwareConcurrency || 1) > 1;
     const prefetched = new Map();
+    // Предраспаковка PDF из ZIP в отдельном воркере (пул распаковщиков):
+    // пока воркеры анализа заняты текущим файлом, следующий уже читается
+    // с диска и распаковывается в фоне.
+    const zipPrefetched = new Map();
+    const prefetchZipPdf = (idx) => {
+      if (zipPrefetched.has(idx)) return;
+      const it = extractedFiles[idx];
+      if (!it || !it.zip || it.buffer != null) return;
+      if (!it.name.toLowerCase().endsWith('.pdf')) return;
+      if (!zipWorkerFast) return;
+      const p = unzipEntryInWorker(it.zip);
+      p.catch(() => null);
+      zipPrefetched.set(idx, p);
+    };
     const prefetchFile = (idx) => {
       const it = extractedFiles[idx];
       if (!it || it.buffer != null || typeof it.load !== 'function' || prefetched.has(idx)) return;
+      if (it.zip && zipWorkerFast && it.name.toLowerCase().endsWith('.pdf')) return;
       const p = it.load();
       p.catch(() => { prefetched.delete(idx); });
       prefetched.set(idx, p);
@@ -4591,34 +5178,84 @@
       if (lowerName.endsWith('.pdf')) {
         pdfFilesCount++;
         log(`PDF «${item.name}» (архив «${file.name}»): открытие документа...`);
-        // Пока идёт анализ этого PDF, следующий файл уже распаковывается в фоне
+        // Пока идёт анализ этого PDF, следующие файлы уже распаковываются в фоне:
+        // PDF из ZIP — в отдельном воркере (пул распаковщиков), Excel — как раньше
+        prefetchZipPdf(fi + 1);
         prefetchFile(fi + 1);
-        // Ленивая распаковка: файл извлекается из архива только сейчас
-        const itemBuffer = await loadFileBuffer(fi);
-        const rawBuffer = toArrayBuffer(itemBuffer);
-        // Размер фиксируем до открытия: pdf.js может передать буфер в воркер
-        // с переносом (detach), и тогда byteLength станет 0.
-        const fileByteLength = rawBuffer.byteLength;
-        // БЫСТРЫЙ ПУТЬ: собственный сканер PDF читает текст страниц напрямую,
-        // без pdf.js. pdf.js открывается только по требованию — если встретится
-        // страница, которой нужна графика (пустой лист / лист без платёжного
-        // блока) или нестандартный шрифт.
+        prefetchFile(fi + 2);
+        // ZIP-режим: воркер сам читает и распаковывает PDF из архива —
+        // главный поток не держит буфер и не делает копий (fastPoolProbeZip).
+        const zipSrc = item.zip && !isBarePdf ? item.zip : null;
+        const canWorkerFast = FAST_PDF_SUPPORTED && typeof Worker === 'function'
+          && (navigator.hardwareConcurrency || 1) > 1;
+        let rawBuffer = null;
+        let unpackMs = 0;
         let fastDoc = null;
-        if (FAST_PDF_SUPPORTED) {
-          try {
-            const d = new FastPdfDoc(new Uint8Array(rawBuffer));
-            await d.init();
-            fastDoc = d;
-          } catch (e) {
-            fastDoc = null; // структура нестандартная — работаем через pdf.js
-          }
+        let probe = null;
+        let probeMs = 0;
+        let zipFast = false;
+        // Буфер, заранее распакованный воркером-распаковщиком (пул)
+        let prefetchedBuf = null;
+        if (zipPrefetched.has(fi)) {
+          const p = zipPrefetched.get(fi);
+          zipPrefetched.delete(fi);
+          try { prefetchedBuf = await p; } catch (e) { prefetchedBuf = null; }
         }
+        // Проба из буфера: документ открывается в воркере (страницы + оглавление),
+        // чтобы главный поток не парсил xref второй раз и не держал копию PDF.
+        // Мелкие PDF (несколько десятков КБ) открываются прямо в главном потоке:
+        // на копию буфера и обмен с воркером уходит больше времени, чем на разбор.
+        const probeFromBuffer = async () => {
+          const canProbe = canWorkerFast && !isBarePdf && rawBuffer.byteLength >= 1024 * 1024;
+          if (canProbe) {
+            const probeStarted = performance.now();
+            probe = await fastPoolProbe(rawBuffer);
+            probeMs = performance.now() - probeStarted;
+          }
+          if (FAST_PDF_SUPPORTED && !probe) {
+            try {
+              const d = new FastPdfDoc(new Uint8Array(rawBuffer));
+              await d.init();
+              fastDoc = d;
+            } catch (e) {
+              fastDoc = null; // структура нестандартная — работаем через pdf.js
+            }
+          }
+        };
+        if (prefetchedBuf) {
+          rawBuffer = prefetchedBuf;
+          await probeFromBuffer();
+        } else if (zipSrc && canWorkerFast) {
+          const probeStarted = performance.now();
+          probe = await fastPoolProbeZip(zipSrc);
+          probeMs = performance.now() - probeStarted;
+          zipFast = !!probe;
+        }
+        if (!zipFast && !rawBuffer) {
+          // Ленивая распаковка: файл извлекается из архива только сейчас
+          const unpackStarted = performance.now();
+          const itemBuffer = await loadFileBuffer(fi);
+          unpackMs = performance.now() - unpackStarted;
+          rawBuffer = toArrayBuffer(itemBuffer);
+          await probeFromBuffer();
+        }
+        // Размер PDF: для ZIP-режима — из каталога архива, иначе — из буфера
+        const fileByteLength = rawBuffer ? rawBuffer.byteLength : zipSrc.size;
         let pdf = null; // pdf.js-документ, открывается по требованию
         let openMs = 0;
+        // Буфер для pdf.js нужен, только если pdf.js действительно откроется:
+        // в ZIP-режиме он распаковывается из архива по требованию.
+        const ensureRawBuffer = async () => {
+          if (rawBuffer) return rawBuffer;
+          const itemBuffer = await loadFileBuffer(fi);
+          rawBuffer = toArrayBuffer(itemBuffer);
+          return rawBuffer;
+        };
         const ensurePdf = async () => {
           if (pdf) return pdf;
-          const workersEst = pdfWorkerCount(1000000, fileByteLength);
-          const mainData = workersEst === 1 ? new Uint8Array(rawBuffer) : new Uint8Array(rawBuffer.slice(0));
+          const buf = await ensureRawBuffer();
+          const workersEst = pdfWorkerCount(1000000, buf.byteLength);
+          const mainData = workersEst === 1 ? new Uint8Array(buf) : new Uint8Array(buf.slice(0));
           const openStarted = performance.now();
           pdf = await pdfjsLib.getDocument({ data: mainData, ...PDF_OPEN_OPTIONS }).promise;
           openMs = performance.now() - openStarted;
@@ -4629,7 +5266,20 @@
         let streets = 0;
         let houses = 0;
         let workers;
-        if (fastDoc) {
+        const sizeMb = (fileByteLength / 1048576).toFixed(1);
+        if (probe) {
+          pages = probe.pages;
+          if (addrMode) { streets = probe.outline.streets; houses = probe.outline.houses; }
+          workers = fastWorkerCount(pages, fileByteLength);
+          log(`PDF «${item.name}» (архив «${file.name}»): ${sizeMb} МБ, страниц ${pages}`
+            + (addrMode ? `, улиц ${streets}, домов ${houses}` : ', адреса не считаются')
+            + `, быстрый сканер, потоков ${workers}`
+            + (zipFast
+              ? `, распаковка и открытие в воркере ${probeMs.toFixed(0)} мс`
+              : (prefetchedBuf
+                ? `, распакован заранее, открытие ${probeMs.toFixed(0)} мс`
+                : `, распаковка ${unpackMs.toFixed(0)} мс, открытие ${probeMs.toFixed(0)} мс`)));
+        } else if (fastDoc) {
           pages = fastDoc.pages.length;
           // Адреса считаются только при включённом тумблере «Считать улицы и дома»
           if (addrMode) {
@@ -4640,9 +5290,9 @@
             } catch (e) { streets = 0; houses = 0; }
           }
           workers = fastWorkerCount(pages, fileByteLength);
-          log(`PDF «${item.name}» (архив «${file.name}»): страниц ${pages}`
+          log(`PDF «${item.name}» (архив «${file.name}»): ${sizeMb} МБ, страниц ${pages}`
             + (addrMode ? `, улиц ${streets}, домов ${houses}` : ', адреса не считаются')
-            + `, быстрый сканер, потоков ${workers}`);
+            + `, быстрый сканер, потоков ${workers}, распаковка ${unpackMs.toFixed(0)} мс`);
         } else {
           const mainPdf = await ensurePdf();
           pages = mainPdf.numPages;
@@ -4652,10 +5302,10 @@
             houses = oc.houses;
           }
           workers = pdfWorkerCount(pages, fileByteLength);
-          log(`PDF «${item.name}» (архив «${file.name}»): страниц ${pages}`
+          log(`PDF «${item.name}» (архив «${file.name}»): ${sizeMb} МБ, страниц ${pages}`
             + (addrMode ? `, улиц ${streets}, домов ${houses}` : ', адреса не считаются')
             + `, потоков ${workers}`
-            + `, открытие ${openMs.toFixed(0)} мс`);
+            + `, распаковка ${unpackMs.toFixed(0)} мс, открытие ${openMs.toFixed(0)} мс`);
         }
 
         // PDF вне архива: проверяем, что это платёжный документ ЕПД,
@@ -4704,11 +5354,11 @@
         };
         // Быстрый путь: текст читает свой сканер; pdf.js открывается только
         // для страниц, которым нужна графика.
-        const pagesInfo = fastDoc
-          ? await analyzePdfPagesFast(rawBuffer, pages, ensurePdf, Object.assign({ fastDoc }, analyzeHooks))
+        const pagesInfo = (fastDoc || probe)
+          ? await analyzePdfPagesFast(rawBuffer, pages, ensurePdf, Object.assign({ fastDoc, zipSource: zipFast ? zipSrc : null }, analyzeHooks))
           : await analyzePdfPages(await ensurePdf(), pages, workers, rawBuffer, analyzeHooks);
         if (pdf) await pdf.destroy();
-        if (fastDoc) log(`  Оптимизация «${item.name}»: не требуется — текст читает быстрый сканер${pdf ? '' : ' (pdf.js не открывался)'}`, 'ok');
+        if (fastDoc || probe) log(`  Оптимизация «${item.name}»: не требуется — текст читает быстрый сканер${pdf ? '' : ' (pdf.js не открывался)'}`, 'ok');
 
         const qr1Pages = isDebtArchive ? [] : pagesInfo.qr1Pages;
         const qr2Pages = isDebtArchive ? [] : pagesInfo.qr2Pages;
@@ -4730,6 +5380,7 @@
           + ` · по тексту ${st.pages - st.gfxPages} стр., с чтением графики ${st.gfxPages} стр.`
           + (st.gfxPages ? ` (${(st.gfxMs / 1000).toFixed(1)} с)` : '')
           + ` · текст: ${(st.items / stPages).toFixed(0)} эл./стр., ${(st.chars / stPages).toFixed(0)} симв./стр.`
+          + (st.parseMs ? ` · время потоков: разбор ${(st.parseMs / 1000).toFixed(1)} с (из них распаковка ${(st.inflateMs / 1000).toFixed(1)} с), анализ ${(st.analyzeMs / 1000).toFixed(1)} с` : '')
           + (pagesInfo.fastPages !== undefined ? ` · быстрый сканер ${pagesInfo.fastPages} стр., pdf.js ${pagesInfo.pdfJsPages} стр.` : ''), 'ok');
 
         // Если outline пуст — используем автоматический подсчёт по адресам.
@@ -6776,7 +7427,7 @@
         const reportSummary = report.archiveType === 'debt'
           ? `PDF ${report.pdfFilesCount}, страниц ${report.totalPdfPages} (пустых ${report.totalEmpty}), долговых ${report.countDebt}, без QR ${report.totalQr0}, реестр ${report.totalXlsRows} стр.`
           : `PDF ${report.pdfFilesCount}, страниц ${report.totalPdfPages} (пустых ${report.totalEmpty}), 1 QR ${report.totalQr1}, 2 QR ${report.totalQr2}, без QR ${report.totalQr0}, долг ${report.countDebt}, реестр ${report.totalXlsRows} стр.`;
-        log(`Итог «${f.name}»: ${reportSummary}`, 'ok');
+        log(`Итог «${f.name}»: ${reportSummary} · за ${((performance.now() - archiveStartedAt) / 1000).toFixed(1)} с`, 'ok');
 
         // Уточняем тип в строке загруженных файлов (для PDF — по содержимому листов)
         const le = loadedEntries.find(e => e.name === f.name);
