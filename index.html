@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Сверка архива: PDF и Реестр Excel</title>
-  <meta name="app-version" content="1.5" />
+  <meta name="app-version" content="1.6" />
   <script defer src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <!-- xlsx-js-style: форк SheetJS с поддержкой стилей ячеек (заливка, перенос текста) -->
@@ -1160,14 +1160,16 @@
 </head>
 <body>
 <div class="version-wrap">
-      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 1.5</button>
+      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 1.6</button>
       <div class="version-tip" id="versionTip" role="tooltip">
-        <div class="version-tip-title">Что нового в версии 1.5</div>
+        <div class="version-tip-title">Что нового в версии 1.6</div>
         <ul>
-          <li><b>Ускорена проверка больших архивов.</b> Убрана предварительная «оптимизация» (пре-пасс по тексту всех страниц): раньше каждая страница читалась дважды, теперь — один раз, во время анализа.</li>
-          <li>Тип листа определяется <b>сначала по тексту</b>; декодирование изображений страницы (самая дорогая операция) выполняется только там, где по тексту тип не определяется.</li>
-          <li><b>ZIP читается потоково</b>: в памяти только центральный каталог, файлы распаковываются по одному (раньше весь архив 1–2 ГБ загружался в память — на 8 ГБ ОЗУ это уход в своп).</li>
-          <li>Меньше копий буфера PDF в памяти при одном потоке.</li>
+          <li>Просмотрщик: кнопка <b>«💾 Сохранить стр.»</b> — сохраняет текущую страницу отдельным PDF.</li>
+          <li>Кнопка <b>«✎ Заметка»</b> исправлена: вместо системного диалога (он блокируется браузером) появляется <b>встроенное поле ввода</b> под панелью инструментов.</li>
+          <li>Кнопка <b>«↺ Сброс»</b> теперь очищает <b>поиск по документу</b> (поле, результаты, подсветку), а также выделения и правки текста на странице.</li>
+          <li>Кнопка <b>«↶ Отменить»</b> (и <b>Ctrl+Z</b>) — отменяет последнее действие: восстановит случайно удалённую страницу, вернёт поворот, заметку, выделение или правку текста.</li>
+          <li>Ускорен анализ: <b>все потоки CPU</b> используются как воркеры (на 4-поточном i5 — 4 вместо 3), страницы раздаются воркерам <b>динамически</b> (без простоя в конце), следующий PDF <b>распаковывается в фоне</b> во время анализа текущего.</li>
+          <li>В лог добавлена разбивка по каждому PDF: сколько листов разобрано <b>по тексту</b> и сколько потребовало <b>чтения графики</b> (и сколько это заняло времени).</li>
         </ul>
       </div>
     </div>
@@ -1461,7 +1463,9 @@
             <button type="button" class="hl-color" data-color="#ffd8a8" style="background:#ffd8a8" title="Оранжевый"></button>
           </span>
           <button type="button" id="pdfEditTextBtn" title="Редактировать текст на странице (кликните по тексту)">✎ Текст</button>
-          <button type="button" id="pdfResetEditsBtn" title="Сбросить выделения и правки текста на странице">↺ Сброс</button>
+          <button type="button" id="pdfResetEditsBtn" title="Сбросить поиск по документу, выделения и правки текста на странице">↺ Сброс</button>
+          <button type="button" id="pdfUndoBtn" title="Отменить последнее действие (например, восстановить удалённую страницу)" disabled>↶ Отменить</button>
+          <button type="button" id="pdfSavePageBtn" title="Сохранить текущую страницу отдельным PDF-файлом">💾 Сохранить стр.</button>
           <button type="button" id="pdfSaveBtn" title="Сохранить оптимизированный PDF с изменениями">⬇ Сохранить PDF</button>
         </div>
         <div class="text-edit-pop" id="textEditPop" style="display:none;">
@@ -1470,6 +1474,14 @@
             <input type="text" id="textEditInput" placeholder="Новый текст (пусто — удалить текст)" />
             <button type="button" id="textEditApply">Применить</button>
             <button type="button" id="textEditCancel">Отмена</button>
+          </div>
+        </div>
+        <div class="text-edit-pop" id="notePop" style="display:none;">
+          <div class="tep-title">Заметка на странице <span class="tep-font" id="notePopPage"></span></div>
+          <div class="tep-row">
+            <input type="text" id="notePopInput" placeholder="Текст заметки (пусто — убрать заметку)" />
+            <button type="button" id="notePopApply">Применить</button>
+            <button type="button" id="notePopCancel">Отмена</button>
           </div>
         </div>
         <div class="pdf-search-results" id="pdfSearchResults"></div>
@@ -1642,13 +1654,15 @@
         <ul>
           <li><b>«⟳ Повернуть»</b> — поворот страницы на 90°;</li>
           <li><b>«🗑 Удалить стр.»</b> — страница исключается из документа;</li>
-          <li><b>«✎ Заметка»</b> — текстовая заметка, которая рисуется поверх страницы (внизу листа); пустая заметка снимает её;</li>
+          <li><b>«✎ Заметка»</b> — под панелью инструментов появляется поле ввода: введите текст и нажмите «Применить» (Enter). Заметка рисуется поверх страницы (внизу листа); пустое поле убирает заметку. Повторный клик по кнопке или Esc закрывает поле без изменений;</li>
           <li><b>«🖍 Выделить»</b> — цветовое выделение фрагмента: включите режим, выберите цвет в палитре (жёлтый, зелёный, голубой, розовый, оранжевый) и протяните мышью прямоугольник по странице. Выделение накладывается как полупрозрачный маркер (режим умножения), текст под ним остаётся читаемым. Повторный клик по кнопке выключает режим;</li>
           <li><b>«✎ Текст»</b> — редактирование текста: включите режим и кликните по нужному слову/строке на странице. Откроется поле со значением и подписью шрифта (имя и размер). Введите новый текст и нажмите <b>«Применить»</b> (Enter) — исходный фрагмент закрывается белой подложкой, а поверх него пишется новый текст <b>с сохранением шрифта</b>: гарнитура (Arial / Times New Roman / Courier New / Calibri / Segoe UI и т.п.), размер и начертание (жирный, курсив) берутся из PDF. Если оставить поле пустым, фрагмент будет скрыт (удалён);</li>
-          <li><b>«↺ Сброс»</b> — снять все выделения и правки текста на текущей странице.</li>
+          <li><b>«↺ Сброс»</b> — очищает <b>поиск по документу</b> (поле поиска, список результатов, подсветку) и снимает выделения и правки текста на текущей странице;</li>
+          <li><b>«↶ Отменить»</b> (или <b>Ctrl+Z</b>) — отменяет последнее действие: возвращает случайно удалённую страницу, отменяет поворот, заметку, выделение, правку текста или сброс. Доступно до 30 последних действий.</li>
         </ul>
         <p>Выделения и правки текста отображаются поверх страницы, поворачиваются вместе с ней и попадают в сохраняемый PDF (и в оптимизированный архив). Правки хранятся отдельно от исходного файла — до нажатия «Сохранить» исходный PDF не меняется.</p>
-        <p><b>Сохранение.</b> Кнопка <b>«⬇ Сохранить PDF»</b> сохраняет текущий документ с учётом поворотов, удалений и заметок: страницы перерисовываются в изображения JPEG (умеренное качество) и собираются в новый компактный PDF.</p>
+        <p><b>Сохранение.</b> Кнопка <b>«💾 Сохранить стр.»</b> сохраняет только текущую (открытую) страницу отдельным PDF-файлом <code>имя_page_N.pdf</code> — с учётом её поворота, заметки, выделений и правок текста.</p>
+        <p>Кнопка <b>«⬇ Сохранить PDF»</b> сохраняет текущий документ с учётом поворотов, удалений и заметок: страницы перерисовываются в изображения JPEG (умеренное качество) и собираются в новый компактный PDF.</p>
         <p>Кнопка <b>«⬇ Сохранить архив»</b> сохраняет <b>весь загруженный набор</b> одним файлом <code>optimized_archive.zip</code>: все PDF перепаковываются в оптимизированные версии (с учётом правок открытого документа), остальные файлы (реестры и прочее) кладутся в архив без изменений. Если загружен один PDF-файл, сохраняется один оптимизированный PDF.</p>
         <p>Оптимизация выполняется локально в браузере и не заменяет исходные файлы — они остаются на вашем компьютере.</p>
       </section>
@@ -1726,11 +1740,18 @@
   const hlColors = document.getElementById('hlColors');
   const pdfEditTextBtn = document.getElementById('pdfEditTextBtn');
   const pdfResetEditsBtn = document.getElementById('pdfResetEditsBtn');
+  const pdfUndoBtn = document.getElementById('pdfUndoBtn');
+  const pdfSavePageBtn = document.getElementById('pdfSavePageBtn');
   const textEditPop = document.getElementById('textEditPop');
   const textEditInput = document.getElementById('textEditInput');
   const textEditApply = document.getElementById('textEditApply');
   const textEditCancel = document.getElementById('textEditCancel');
   const textEditFont = document.getElementById('textEditFont');
+  const notePop = document.getElementById('notePop');
+  const notePopInput = document.getElementById('notePopInput');
+  const notePopPage = document.getElementById('notePopPage');
+  const notePopApply = document.getElementById('notePopApply');
+  const notePopCancel = document.getElementById('notePopCancel');
   const pdfSaveBtn = document.getElementById('pdfSaveBtn');
   const fsSaveArchiveBtn = document.getElementById('fsSaveArchiveBtn');
 
@@ -2722,7 +2743,7 @@
     return { textBytes: 0, pages: numPages, ms, workerDocs: [mainPdf], skippedRead: true };
   }
 
-  async function analyzeEpdPageFast(page, mode = 'payment', collectAddresses = false, collectAmounts = false) {
+  async function analyzeEpdPageFast(page, mode = 'payment', collectAddresses = false, collectAmounts = false, stats = null) {
     // Режим 'bare' — одиночный PDF вне архива: нужны только QR-коды,
     // страницы, адреса, пустые листы и листы без QR. Долг не определяется.
     const isBare = mode === 'bare';
@@ -2743,10 +2764,13 @@
         if (collectAmounts) amounts = extractPageAmounts(lines, { debtMode: true });
       }
 
-      if (hasPaymentBlock) return { kind: 'qr', debt: false, addresses, amounts };
+      if (hasPaymentBlock) { if (stats) stats.pages++; return { kind: 'qr', debt: false, addresses, amounts }; }
 
       // Нужен только факт наличия QR — выходим из разбора сразу после первого
+      if (stats) { stats.pages++; stats.gfxPages++; }
+      const gfxStart = performance.now();
       const gfx = await readPageGraphics(page, 1);
+      if (stats) stats.gfxMs += performance.now() - gfxStart;
       if (textStr.length === 0 && gfx.allImagesCount === 0 && gfx.vectorOpsCount <= 2) {
         return { kind: 'empty', debt: false, addresses, amounts };
       }
@@ -2769,6 +2793,7 @@
       collectAmounts;
 
     if (hasPaymentBlock) {
+      if (stats) stats.pages++;
       const textInfo = needLines
         ? analyzePageText(textContent, collectAddresses, collectAmounts, getPageVpTransform(page))
         : null;
@@ -2784,7 +2809,10 @@
 
     // Платёжного блока в тексте нет (или текста нет вовсе) — смотрим графику:
     // так определяются пустые листы и листы без QR-кода.
+    if (stats) { stats.pages++; stats.gfxPages++; }
+    const gfxStart = performance.now();
     const gfx = await readPageGraphics(page, 2);
+    if (stats) stats.gfxMs += performance.now() - gfxStart;
 
     if (textStr.length === 0 && gfx.allImagesCount === 0 && gfx.vectorOpsCount <= 2) {
       return { kind: 'empty', debt: false, addresses: [], amounts: null };
@@ -2823,15 +2851,19 @@
     return data;
   }
 
-  // Сколько параллельных воркеров pdf.js запускать для документа
+  // Сколько параллельных воркеров pdf.js запускать для документа.
+  // Главный поток при анализе почти ничего не делает (только собирает
+  // результаты), поэтому воркеров столько же, сколько логических потоков CPU
+  // (на i5-7600 — 4, а не 3, как было раньше). Память: каждый воркер держит
+  // свою копию файла — держимся в пределах ~800 МБ суммарно.
   function pdfWorkerCount(numPages, byteLength) {
     const hw = navigator.hardwareConcurrency || 4;
-    let n = Math.min(8, Math.max(1, hw - 1));
+    let n = Math.min(8, Math.max(1, hw));
     if (numPages < 24) n = 1;
     else if (numPages < 60) n = Math.min(n, 2);
-    // Каждый воркер держит свою копию файла — не выходим за ~400 МБ суммарно
-    n = Math.min(n, Math.max(1, Math.floor((400 * 1024 * 1024) / Math.max(1, byteLength))));
-    if (byteLength > 150 * 1024 * 1024) n = Math.min(n, 2);
+    // Каждый воркер держит свою копию файла — не выходим за ~800 МБ суммарно
+    n = Math.min(n, Math.max(1, Math.floor((800 * 1024 * 1024) / Math.max(1, byteLength))));
+    if (byteLength > 300 * 1024 * 1024) n = Math.min(n, 2);
     return n;
   }
 
@@ -2861,17 +2893,24 @@
       streetsSet: new Set(),
       housesSet: new Set()
     };
-    const ranges = [];
-    const per = Math.ceil(numPages / workers);
-    for (let s = 1; s <= numPages; s += per) {
-      ranges.push([s, Math.min(s + per - 1, numPages)]);
-    }
-
     let done = 0;
-    // Больше страниц в батче — меньше простоев на ожидании промисов
-    const batchSize = 32;
+    // ДИНАМИЧЕСКАЯ РАЗДАЧА БАТЧЕЙ: страницы раздаются воркерам по мере
+    // освобождения, а не фиксированными диапазонами. Если одному воркеру
+    // попадались «тяжёлые» листы, раньше остальные простаивали в конце;
+    // теперь свободный воркер сразу берёт следующую пачку страниц.
+    const batchSize = 16;
+    let nextPage = 1;
+    const takeBatch = () => {
+      if (nextPage > numPages) return null;
+      const start = nextPage;
+      const end = Math.min(start + batchSize - 1, numPages);
+      nextPage = end + 1;
+      return [start, end];
+    };
+    // Статистика для лога: сколько листов потребовало чтения графики
+    const stats = { pages: 0, gfxPages: 0, textMs: 0, gfxMs: 0 };
 
-    await Promise.all(ranges.map(async ([start, end], idx) => {
+    const workerLoop = async (idx) => {
       let pdf = mainPdf;
       let ownDoc = false;
       if (idx > 0) {
@@ -2886,15 +2925,17 @@
         }
       }
       try {
-        for (let p = start; p <= end; p += batchSize) {
-          const last = Math.min(p + batchSize - 1, end);
+        for (;;) {
+          const batch = takeBatch();
+          if (!batch) break;
+          const [start, end] = batch;
           const tasks = [];
-          for (let q = p; q <= last; q++) {
+          for (let q = start; q <= end; q++) {
             tasks.push(
               pdf.getPage(q).then(async page => {
                 let res = { kind: 'error', debt: false };
                 try {
-                  res = await analyzeEpdPageFast(page, mode, collectAddresses, collectAmounts);
+                  res = await analyzeEpdPageFast(page, mode, collectAddresses, collectAmounts, stats);
                 } catch (pageErr) {
                   if (hooks.onPageError) hooks.onPageError(q, pageErr);
                 }
@@ -2978,7 +3019,10 @@
       } finally {
         if (ownDoc) await pdf.destroy();
       }
-    }));
+    };
+
+    await Promise.all(Array.from({ length: Math.max(1, workers) }, (_, idx) => workerLoop(idx)));
+    result.stats = stats;
 
     // «Сумма с учетом задолженности» накоплена постранично:
     // объединённые ЕПД — из ячейки «Итого к оплате с учетом задолженности»,
@@ -3274,14 +3318,36 @@
     let amountWithDebtPagesCount = 0;
     const details = [];
 
-    for (const item of extractedFiles) {
+    // Конвейер распаковки: пока анализируется текущий PDF, следующий файл
+    // уже распаковывается из архива в фоне (DecompressionStream асинхронный) —
+    // распаковка и анализ перекрываются по времени.
+    const prefetched = new Map();
+    const prefetchFile = (idx) => {
+      const it = extractedFiles[idx];
+      if (!it || it.buffer != null || typeof it.load !== 'function' || prefetched.has(idx)) return;
+      const p = it.load();
+      p.catch(() => { prefetched.delete(idx); });
+      prefetched.set(idx, p);
+    };
+    const loadFileBuffer = async (idx) => {
+      const it = extractedFiles[idx];
+      if (it.buffer != null) return it.buffer;
+      const p = prefetched.get(idx);
+      if (p) { prefetched.delete(idx); return await p; }
+      return await it.load();
+    };
+
+    for (let fi = 0; fi < extractedFiles.length; fi++) {
+      const item = extractedFiles[fi];
       const lowerName = item.name.toLowerCase();
 
       if (lowerName.endsWith('.pdf')) {
         pdfFilesCount++;
         log(`PDF «${item.name}» (архив «${file.name}»): открытие документа...`);
+        // Пока идёт анализ этого PDF, следующий файл уже распаковывается в фоне
+        prefetchFile(fi + 1);
         // Ленивая распаковка: файл извлекается из архива только сейчас
-        const itemBuffer = item.buffer != null ? item.buffer : await item.load();
+        const itemBuffer = await loadFileBuffer(fi);
         const rawBuffer = toArrayBuffer(itemBuffer);
         // Размер фиксируем до открытия: pdf.js может передать буфер в воркер
         // с переносом (detach), и тогда byteLength станет 0.
@@ -3377,7 +3443,10 @@
         const debtPagesCount = debtPages.length;
 
         const elapsedSec = Math.max(0.001, (performance.now() - startedAt) / 1000);
-        log(`  Готово «${item.name}»: ${pages} стр. за ${elapsedSec.toFixed(1)} с (${(pages / elapsedSec).toFixed(1)} стр/с, потоков ${workers})`, 'ok');
+        const st = pagesInfo.stats || { pages: 0, gfxPages: 0, gfxMs: 0 };
+        log(`  Готово «${item.name}»: ${pages} стр. за ${elapsedSec.toFixed(1)} с (${(pages / elapsedSec).toFixed(1)} стр/с, потоков ${workers})`
+          + ` · по тексту ${st.pages - st.gfxPages} стр., с чтением графики ${st.gfxPages} стр.`
+          + (st.gfxPages ? ` (${(st.gfxMs / 1000).toFixed(1)} с)` : ''), 'ok');
 
         // Если outline пуст — используем автоматический подсчёт по адресам.
         // При выключенном тумблере адреса не считаются вовсе: значения остаются null.
@@ -3490,7 +3559,7 @@
         }
       } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
         log(`Excel «${item.name}» (архив «${file.name}»): чтение реестра для сверки...`);
-        const xlsBuffer = item.buffer != null ? item.buffer : await item.load();
+        const xlsBuffer = await loadFileBuffer(fi);
         const workbook = XLSX.read(xlsBuffer, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[firstSheetName];
@@ -4152,7 +4221,9 @@
     highlightColor: '#ffe066',
     // Текущий viewport открытой страницы (для перевода координат)
     currentVp: null,
-    currentPageNum: 0
+    currentPageNum: 0,
+    // Стек отмены действий: снимки состояния правок до изменения
+    undoStack: []
   };
 
   function fsEsc(s) {
@@ -4377,6 +4448,8 @@
     viewerState.textItemsCache = {};
     viewerState.currentVp = null;
     viewerState.currentPageNum = 0;
+    viewerState.undoStack = [];
+    updateUndoButton();
     setEditMode('none');
     hideTextEditPop();
 
@@ -4418,6 +4491,7 @@
     const doc = viewerState.pdfDoc;
     if (!doc) return;
     hideTextEditPop();
+    if (typeof hideNotePop === 'function') hideNotePop();
     const order = visiblePageNumbers();
     if (!order.length) {
       pdfStage.innerHTML = '<div class="fs-empty">Все страницы удалены</div>';
@@ -4636,6 +4710,7 @@
       newText: textEditInput.value,
       color: '#111111'
     };
+    pushUndo();
     if (existing) Object.assign(existing, edit); else list.push(edit);
     hideTextEditPop();
     renderPdfPage(viewerState.selectedPage);
@@ -4660,12 +4735,23 @@
     hlColors.querySelectorAll('.hl-color').forEach(x => x.classList.toggle('active', x === b));
   });
   pdfResetEditsBtn.addEventListener('click', () => {
+    // Сброс: очищает поиск по документу (поле, результаты, подсветку),
+    // снимает выделения и правки текста на текущей странице, выключает режимы.
+    pushUndo();
     const pageNum = viewerState.currentPageNum;
-    if (!pageNum) return;
-    delete viewerState.pageHighlights[pageNum];
-    delete viewerState.pageTextEdits[pageNum];
+    if (pageNum) {
+      delete viewerState.pageHighlights[pageNum];
+      delete viewerState.pageTextEdits[pageNum];
+    }
+    // Сброс поиска
+    pdfSearchInput.value = '';
+    pdfSearchResults.innerHTML = '';
+    pdfSearchResults.classList.remove('open');
+    viewerState.searchHits = [];
+    setEditMode('none');
     hideTextEditPop();
-    renderPdfPage(viewerState.selectedPage);
+    pdfStatus.textContent = 'Сброшено: поиск по документу, выделения и правки текста на странице.';
+    if (viewerState.pdfDoc) renderPdfPage(viewerState.selectedPage);
   });
 
   // Взаимодействие с мышью: выделение прямоугольником и клик по тексту
@@ -4725,6 +4811,7 @@
       const [px1, py1] = vp.convertToPdfPoint(x, y);
       const [px2, py2] = vp.convertToPdfPoint(x + w, y + h);
       const pageNum = viewerState.currentPageNum;
+      pushUndo();
       const list = viewerState.pageHighlights[pageNum] || (viewerState.pageHighlights[pageNum] = []);
       list.push({
         x: Math.min(px1, px2), y: Math.min(py1, py2),
@@ -4863,12 +4950,85 @@
     if (idx >= 0) renderPdfPage(idx);
   });
 
+  // ================== ОТМЕНА ДЕЙСТВИЙ ==================
+  // Перед каждым изменением (удаление/поворот страницы, заметка, выделение,
+  // правка текста, сброс) сохраняется снимок состояния. «Отменить» возвращает
+  // последний снимок — например, восстанавливает случайно удалённую страницу.
+  const UNDO_LIMIT = 30;
+
+  function clonePlainMap(map) {
+    const out = {};
+    for (const k of Object.keys(map || {})) {
+      const v = map[k];
+      out[k] = Array.isArray(v) ? v.map(x => ({ ...x })) : { ...v };
+    }
+    return out;
+  }
+
+  function snapshotViewerState() {
+    return {
+      deletedPages: new Set(viewerState.deletedPages),
+      pageRotations: { ...viewerState.pageRotations },
+      pageNotes: { ...viewerState.pageNotes },
+      pageHighlights: clonePlainMap(viewerState.pageHighlights),
+      pageTextEdits: clonePlainMap(viewerState.pageTextEdits),
+      selectedPage: viewerState.selectedPage
+    };
+  }
+
+  function restoreViewerSnapshot(snap) {
+    viewerState.deletedPages = new Set(snap.deletedPages);
+    viewerState.pageRotations = { ...snap.pageRotations };
+    viewerState.pageNotes = { ...snap.pageNotes };
+    viewerState.pageHighlights = clonePlainMap(snap.pageHighlights);
+    viewerState.pageTextEdits = clonePlainMap(snap.pageTextEdits);
+    const order = visiblePageNumbers();
+    const idx = Math.max(0, Math.min(order.length - 1, snap.selectedPage || 0));
+    viewerState.selectedPage = idx;
+  }
+
+  function updateUndoButton() {
+    pdfUndoBtn.disabled = viewerState.undoStack.length === 0;
+    pdfUndoBtn.title = viewerState.undoStack.length
+      ? `Отменить последнее действие (доступно отмен: ${viewerState.undoStack.length})`
+      : 'Отменить последнее действие (нечего отменять)';
+  }
+
+  function pushUndo() {
+    viewerState.undoStack.push(snapshotViewerState());
+    if (viewerState.undoStack.length > UNDO_LIMIT) viewerState.undoStack.shift();
+    updateUndoButton();
+  }
+
+  function undoLastAction() {
+    if (!viewerState.undoStack.length) return;
+    const snap = viewerState.undoStack.pop();
+    restoreViewerSnapshot(snap);
+    updateUndoButton();
+    hideTextEditPop();
+    renderPdfPage(viewerState.selectedPage);
+    pdfStatus.textContent = 'Действие отменено.';
+  }
+
+  pdfUndoBtn.addEventListener('click', undoLastAction);
+
+  // Ctrl+Z — отменить последнее действие (когда фокус не в поле ввода)
+  document.addEventListener('keydown', (e) => {
+    if (appMode !== 'viewer' || !viewerState.pdfDoc) return;
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    if (String(e.key).toLowerCase() !== 'z') return;
+    if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return;
+    e.preventDefault();
+    undoLastAction();
+  });
+
   // Редактирование: поворот / удаление / заметка
   pdfRotateBtn.addEventListener('click', () => {
     const order = visiblePageNumbers();
     if (!order.length) return;
     const pageNum = order[viewerState.selectedPage];
     if (!pageNum) return;
+    pushUndo();
     viewerState.pageRotations[pageNum] = ((viewerState.pageRotations[pageNum] || 0) + 90) % 360;
     renderPdfPage(viewerState.selectedPage);
   });
@@ -4878,21 +5038,58 @@
     if (!order.length) return;
     const pageNum = order[viewerState.selectedPage];
     if (!pageNum) return;
+    pushUndo();
     viewerState.deletedPages.add(pageNum);
     renderPdfPage(Math.min(viewerState.selectedPage, visiblePageNumbers().length - 1));
+    pdfStatus.textContent = `Страница ${pageNum} удалена. Кнопка «↶ Отменить» вернёт её обратно.`;
   });
+
+  // Заметка: встроенное поле ввода вместо window.prompt — диалоги prompt
+  // блокируются во встроенных браузерах и iframe, из-за чего кнопка
+  // выглядела нерабочей.
+  let notePopPageNum = 0;
+  function hideNotePop() {
+    notePop.style.display = 'none';
+    notePopPageNum = 0;
+  }
+  function showNotePop(pageNum) {
+    notePopPageNum = pageNum;
+    notePopInput.value = viewerState.pageNotes[pageNum] || '';
+    notePopPage.textContent = `стр. ${pageNum}`;
+    notePop.style.display = '';
+    notePopInput.focus();
+    notePopInput.select();
+  }
 
   pdfNoteBtn.addEventListener('click', () => {
     const order = visiblePageNumbers();
     if (!order.length) return;
     const pageNum = order[viewerState.selectedPage];
     if (!pageNum) return;
-    const cur = viewerState.pageNotes[pageNum] || '';
-    const note = window.prompt('Текст заметки на странице (оставьте пустым, чтобы убрать):', cur);
-    if (note === null) return;
+    // Повторный клик по кнопке — закрыть поле
+    if (notePopPageNum === pageNum && notePop.style.display !== 'none') { hideNotePop(); return; }
+    setEditMode('none');
+    hideTextEditPop();
+    showNotePop(pageNum);
+  });
+
+  notePopApply.addEventListener('click', () => {
+    const pageNum = notePopPageNum;
+    if (!pageNum) { hideNotePop(); return; }
+    const note = notePopInput.value;
+    pushUndo();
     if (note.trim()) viewerState.pageNotes[pageNum] = note.trim();
     else delete viewerState.pageNotes[pageNum];
+    hideNotePop();
     renderPdfPage(viewerState.selectedPage);
+    pdfStatus.textContent = viewerState.pageNotes[pageNum]
+      ? `Заметка добавлена на страницу ${pageNum}.`
+      : `Заметка на странице ${pageNum} убрана.`;
+  });
+  notePopCancel.addEventListener('click', () => hideNotePop());
+  notePopInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); notePopApply.click(); }
+    if (e.key === 'Escape') { e.preventDefault(); hideNotePop(); }
   });
 
   // Минимальный PDF-writer: собирает PDF из JPEG-страниц.
@@ -5006,6 +5203,37 @@
       alert('Не удалось сохранить PDF: ' + err.message);
     } finally {
       pdfSaveBtn.disabled = false;
+    }
+  });
+
+  // Сохранение текущей страницы отдельным PDF-файлом (с учётом поворота,
+  // заметки, выделений и правок текста на этой странице)
+  pdfSavePageBtn.addEventListener('click', async () => {
+    if (!viewerState.pdfDoc) return;
+    const order = visiblePageNumbers();
+    if (!order.length) { alert('Все страницы удалены — сохранять нечего.'); return; }
+    const pageIdx = Math.max(0, Math.min(order.length - 1, viewerState.selectedPage));
+    const pageNum = order[pageIdx];
+    pdfSavePageBtn.disabled = true;
+    const started = performance.now();
+    try {
+      pdfStatus.textContent = `Сохранение страницы ${pageNum}…`;
+      const jp = await renderPageToJpeg(pageNum, viewerState.pageRotations[pageNum] || 0, viewerState.pageNotes[pageNum]);
+      const bytes = buildPdfFromJpegs([jp]);
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      const base = viewerState.openPdf ? viewerState.openPdf.name.replace(/\.pdf$/i, '') : 'document';
+      a.download = `${base}_page_${pageNum}.pdf`;
+      a.click();
+      const sec = (performance.now() - started) / 1000;
+      pdfStatus.textContent = `Страница ${pageNum} сохранена отдельным PDF за ${sec.toFixed(1)} с · ${(bytes.length / 1024).toFixed(0)} КБ`;
+    } catch (err) {
+      console.error(err);
+      pdfStatus.textContent = 'Ошибка сохранения страницы: ' + err.message;
+      alert('Не удалось сохранить страницу: ' + err.message);
+    } finally {
+      pdfSavePageBtn.disabled = false;
     }
   });
 
