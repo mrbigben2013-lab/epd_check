@@ -85,12 +85,14 @@
       padding: 12px 14px;
       opacity: 0;
       visibility: hidden;
+      display: none;
       transform: translateY(-4px);
       transition: opacity .14s, transform .14s, visibility .14s;
       pointer-events: none;
     }
     .version-wrap:hover .version-tip,
     .version-tag:focus-visible ~ .version-tip {
+      display: block;
       opacity: 1;
       visibility: visible;
       transform: translateY(0);
@@ -1369,14 +1371,19 @@
     .subtitle { color: var(--muted); font-size: 15px; letter-spacing: -0.01em; }
 
     /* Шапка сайта */
-    .site-header {
+    .site-top {
       position: sticky;
       top: 0;
       z-index: 50;
+    }
+    .site-header {
+      position: relative;
       background: rgba(255, 255, 255, 0.72);
       -webkit-backdrop-filter: saturate(180%) blur(20px);
       backdrop-filter: saturate(180%) blur(20px);
       border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+      margin-bottom: 0;
+      padding-bottom: 0;
     }
     .site-header-inner {
       max-width: 1180px;
@@ -1708,6 +1715,164 @@
       .social-wrap { grid-template-columns: 1fr; }
     }
 
+    /* Полоса поиска кода района под шапкой */
+    .district-bar {
+      position: relative;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.72);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    }
+    .district-bar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .district-label {
+      flex: 0 0 auto;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+    .district-field {
+      position: relative;
+      flex: 1 1 260px;
+      max-width: 420px;
+      min-width: 200px;
+    }
+    .district-input {
+      width: 100%;
+      height: 38px;
+      padding: 0 36px 0 14px;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--text);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow-sm);
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .district-input::placeholder { color: #9a9aa0; }
+    .district-input:focus {
+      border-color: rgba(0, 113, 227, 0.55);
+      box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.16);
+    }
+    .district-clear {
+      position: absolute;
+      right: 7px;
+      top: 0;
+      bottom: 0;
+      margin: auto 0;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      line-height: 1;
+    }
+    .district-clear svg { width: 11px; height: 11px; display: block; }
+    .district-clear:hover { background: rgba(0, 0, 0, 0.06); color: var(--text); }
+    .district-field.has-value .district-clear { display: inline-flex; }
+    .district-suggest {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 6px);
+      z-index: 60;
+      margin: 0;
+      padding: 6px;
+      list-style: none;
+      max-height: 300px;
+      overflow: auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow-md);
+    }
+    .district-suggest[hidden] { display: none; }
+    .district-suggest li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13.5px;
+      color: var(--text);
+    }
+    .district-suggest li:hover, .district-suggest li.active { background: #eaf3fc; }
+    .district-suggest .ds-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .district-suggest .ds-okrug { flex: 0 0 auto; font-size: 11.5px; color: var(--muted); }
+    .district-suggest .ds-code {
+      flex: 0 0 auto;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--primary);
+      font-variant-numeric: tabular-nums;
+      background: rgba(0, 113, 227, 0.08);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .district-suggest .ds-empty { cursor: default; color: var(--muted); font-size: 12.5px; }
+    .district-suggest .ds-empty:hover { background: transparent; }
+    .district-result {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--text);
+    }
+    .district-result:empty { display: none; }
+    .district-result .dr-code {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(0, 113, 227, 0.10);
+      color: var(--primary);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .district-result .dr-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      white-space: nowrap;
+      max-width: 100%;
+    }
+    .district-result .dr-item b { color: var(--primary); font-variant-numeric: tabular-nums; }
+    .district-result .dr-item span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+    .district-result .dr-miss { color: var(--muted); font-size: 12.5px; }
+    .district-result .dr-more { color: var(--muted); font-size: 12px; }
+
     @media (max-width: 960px) {
       .site-formats, .site-divider { display: none; }
     }
@@ -1720,6 +1885,7 @@
   </style>
 </head>
 <body>
+<div class="site-top">
 <header class="site-header">
   <div class="site-header-inner">
     <div class="site-brand">
@@ -1751,11 +1917,13 @@
       <div class="version-tip" id="versionTip" role="tooltip">
         <div class="version-tip-title">Что нового в версии 2.3</div>
         <ul>
-          <li><b>Поиск по всем PDF архива стал многопоточным</b> — работает через пул воркеров быстрого сканера (по числу ядер), воркеры сами распаковывают файлы из ZIP. Обычный поиск останавливается на первом же совпадении; кнопка <b>«Поиск всех значений»</b> продолжает поиск и собирает все совпадения по архиву. Один лист — одна строка результата: повторные вхождения на той же странице не дублируются.</li>
+          <li><b>Поиск по всем PDF архива стал многопоточным</b> — работает через пул воркеров быстрого сканера (по числу ядер), воркеры сами распаковывают файлы из ZIP. Обычный поиск останавливается на первом же совпадении; кнопка <b>«Поиск всех значений»</b> продолжает поиск и собирает все совпадения по архиву. Один лист — одна строка результата: повторные вхождения на той же странице не дублируются. Переход по найденной строке работает и тогда, когда сейчас открыта таблица — откроется нужный PDF на нужной странице.</li>
           <li><b>Крупные кнопки переключения страниц PDF</b> (← и →) под панелью инструментов; между ними — поле, куда можно вписать номер страницы и нажать Enter, и общее число страниц. Листание колесиком мыши отключено — колесико просто прокручивает страницу.</li>
           <li>В разделе <b>«Анализ документов»</b> добавлена строка <b>«Дата и время создания архива»</b> — между карточками и таблицей «Детализация по файлам».</li>
           <li>В разделе <b>«Социальная информация»</b> картинки блоков встают точно по границам блоков — без светлой 1-пиксельной полосы по краям. Под картинкой блока подкладывается белая подложка, поэтому рамка блока макета не просвечивает даже сквозь прозрачные или сглаженные края изображения (и при сохранении PNG, и в превью).</li>
           <li><b>Новый логотип в шапке</b> — векторный (SVG), в синей гамме темы, обрезан по контуру без пустых полей. Качество не зависит от масштаба экрана.</li>
+          <li>В разделе <b>«Социальная информация»</b> в блоки можно загружать не только картинки, но и <b>PDF-файлы</b> — на блок ставится первая страница документа. Клик по логотипу в шапке возвращает во вкладку «Анализ документов».</li>
+          <li>Под шапкой появилась строка <b>«Код района»</b>: введите название района — подсказки подставят район, а справа покажутся его код и округ. Если под название подходит несколько районов (например, «Измайлово» или «Бутово»), выводятся все варианты с кодами. Поиск работает и в обратную сторону — <b>по коду</b> (целиком или частично) находится название района. Строка закреплена вместе с шапкой.</li>
         </ul>
         <div class="version-tip-title" style="margin-top:8px;">Версия 2.2</div>
         <ul>
@@ -1809,6 +1977,18 @@
     </div>
   </div>
 </header>
+<div class="district-bar" id="districtBar">
+  <div class="district-bar-inner">
+    <label class="district-label" for="districtInput">Код района</label>
+    <div class="district-field" id="districtField">
+      <input type="text" id="districtInput" class="district-input" placeholder="Введите название района, например «Бибирево»" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="districtSuggest" aria-autocomplete="list" />
+      <button type="button" class="district-clear" id="districtClear" title="Очистить" aria-label="Очистить"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button>
+      <ul class="district-suggest" id="districtSuggest" role="listbox" aria-label="Подсказки по районам" hidden></ul>
+    </div>
+    <div class="district-result" id="districtResult" aria-live="polite"></div>
+  </div>
+</div>
+</div>
 <div class="container">
   <div class="dropzone" id="dropzone">
     <div class="dropzone-title">Перетащите архивы или PDF-файлы сюда либо выберите файлы</div>
@@ -2173,12 +2353,12 @@
           </div>
           <div class="social-maket" id="socialMaket" style="display:none;">
             <img class="base" id="socialBaseImg" alt="Макет ЕПД" />
-            <div class="social-zone top" id="socialZoneTop" data-zone="top" title="Верхний блок — нажмите или перетащите сюда изображение">
-              <span class="zone-hint">Верхний блок<small>нажмите или перетащите изображение</small></span>
+            <div class="social-zone top" id="socialZoneTop" data-zone="top" title="Верхний блок — нажмите или перетащите сюда изображение или PDF">
+              <span class="zone-hint">Верхний блок<small>нажмите или перетащите изображение или PDF</small></span>
               <img class="zone-img" id="socialImgTop" alt="" />
             </div>
-            <div class="social-zone bottom" id="socialZoneBottom" data-zone="bottom" title="Нижний блок — нажмите или перетащите сюда изображение">
-              <span class="zone-hint">Нижний блок<small>нажмите или перетащите изображение</small></span>
+            <div class="social-zone bottom" id="socialZoneBottom" data-zone="bottom" title="Нижний блок — нажмите или перетащите сюда изображение или PDF">
+              <span class="zone-hint">Нижний блок<small>нажмите или перетащите изображение или PDF</small></span>
               <img class="zone-img" id="socialImgBottom" alt="" />
             </div>
           </div>
@@ -2200,17 +2380,17 @@
           </div>
           <div class="social-row">
             <div class="social-row-title">Блоки макета
-              <small>перетащите картинку прямо на верхний или нижний блок — она растянется на блок. Верхний блок переворачивается вверх ногами, нижний встаёт как есть.</small>
+              <small>перетащите картинку или PDF прямо на верхний или нижний блок — файл растянется на блок. Из PDF берётся первая страница. Верхний блок переворачивается вверх ногами, нижний встаёт как есть.</small>
             </div>
           </div>
           <button type="button" class="social-btn primary social-save" id="socialSaveBtn" disabled>⬇ Сохранить макет</button>
-          <div class="social-status" id="socialStatus">Перетащите картинки в блоки на макете — они растянутся на блок и покажутся в результате.</div>
+          <div class="social-status" id="socialStatus">Перетащите картинки или PDF в блоки на макете — они растянутся на блок и покажутся в результате.</div>
         </div>
       </div>
     </div>
     <input type="file" id="socialFileInputMaket" accept="image/*" hidden />
-    <input type="file" id="socialFileInputTop" accept="image/*" hidden />
-    <input type="file" id="socialFileInputBottom" accept="image/*" hidden />
+    <input type="file" id="socialFileInputTop" accept="image/*,.pdf,application/pdf" hidden />
+    <input type="file" id="socialFileInputBottom" accept="image/*,.pdf,application/pdf" hidden />
   </div>
 </div>
 
@@ -2390,7 +2570,7 @@
         <p>Оптимизация выполняется локально в браузере и не заменяет исходные файлы — они остаются на вашем компьютере.</p>
         <h4>12. Режим «Социальная информация»</h4>
         <p>Вкладка <b>«Социальная информация»</b> показывает макет ЕПД с размерами (рассчитан на печать <b>237×450 мм</b>, ширина×высота) и двумя блоками — верхним и нижним. Макет загружается автоматически с GitHub при открытии вкладки; свой файл макета можно перетащить на поле макета или выбрать кнопкой <b>«Выбрать файл»</b>.</p>
-        <p><b>Картинки в блоки.</b> Изображение в верхний или нижний блок добавляется двумя способами: <b>перетащите файл</b> на блок или <b>нажмите на блок</b> — откроется выбор файла. Картинка растягивается на весь блок (без сохранения пропорций). Верхний блок показывается и сохраняется <b>перевёрнутым вверх ногами</b> (поворот на 180°), нижний — как есть. Повторное добавление заменяет картинку в блоке.</p>
+        <p><b>Картинки и PDF в блоки.</b> Изображение или PDF-файл в верхний или нижний блок добавляется двумя способами: <b>перетащите файл</b> на блок или <b>нажмите на блок</b> — откроется выбор файла. Из PDF на блок ставится <b>первая страница</b> (она рендерится в картинку). Картинка растягивается на весь блок (без сохранения пропорций). Верхний блок показывается и сохраняется <b>перевёрнутым вверх ногами</b> (поворот на 180°), нижний — как есть. Повторное добавление заменяет содержимое блока.</p>
         <p><b>Сохранение.</b> Кнопка <b>«⬇ Сохранить макет»</b> собирает итоговый PNG в исходном размере макета (1866×3543 px) и скачивает его как <code>Макет ЕПД с изображениями.png</code>. Всё выполняется локально в браузере.</p>
       </section>
 
@@ -2846,6 +3026,174 @@
     '439': ['ТАО', 'Троицк'],
     '440': ['ТАО', 'пос. Щаповское']
   };
+
+  // ================== ПОИСК КОДА РАЙОНА ==================
+  // Строка под шапкой: ввод названия района → подсказки и код(ы) района
+  // из того же справочника AREA_DIRECTORY. Если району соответствует
+  // несколько кодов (например, «Измайлово» — Восточное, Северное и само
+  // Измайлово), выводятся все варианты.
+  function districtNorm(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/(^|\s)(пос\.?|поселок|бывш\.?|р-н|район)(?=\s|$)/g, ' ')
+      .replace(/[–—\-]/g, ' ')
+      .replace(/[^0-9a-zа-я ]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  const DISTRICT_ENTRIES = Object.keys(AREA_DIRECTORY).map(code => {
+    const [okrug, name] = AREA_DIRECTORY[code];
+    return {
+      code: code,
+      okrug: okrug,
+      name: name,
+      norm: districtNorm(name),
+      okrugNorm: districtNorm(okrug)
+    };
+  });
+
+  function districtSearch(query) {
+    const raw = String(query || '').trim();
+    if (!raw) return [];
+    // Запрос из одних цифр — поиск по коду (сначала с начала, потом по вхождению)
+    if (/^\d+$/.test(raw)) {
+      const starts = DISTRICT_ENTRIES.filter(e => e.code.startsWith(raw));
+      const inside = DISTRICT_ENTRIES.filter(e => !e.code.startsWith(raw) && e.code.includes(raw));
+      return starts.concat(inside);
+    }
+    // В запросе есть и цифры, и буквы (например, «168 Бибирево» или «район 168»):
+    // отбираем по коду, если цифры есть, и по названию
+    const digits = raw.match(/\d+/g);
+    const nq = districtNorm(raw.replace(/\d+/g, ' '));
+    const codeHit = (e) => digits && digits.some(d => e.code.includes(d));
+    const exact = [], starts = [], contains = [];
+    for (const e of DISTRICT_ENTRIES) {
+      const nameHit = nq && (e.norm === nq ? 'exact' : e.norm.startsWith(nq) ? 'starts' : e.norm.includes(nq) ? 'contains' : '');
+      const hit = nameHit || (codeHit(e) ? 'code' : '');
+      if (hit === 'exact') exact.push(e);
+      else if (hit === 'starts' || hit === 'code') starts.push(e);
+      else if (hit === 'contains') contains.push(e);
+    }
+    return exact.concat(starts, contains);
+  }
+
+  function initDistrictSearch() {
+    const input = document.getElementById('districtInput');
+    const field = document.getElementById('districtField');
+    const suggest = document.getElementById('districtSuggest');
+    const result = document.getElementById('districtResult');
+    const clearBtn = document.getElementById('districtClear');
+    if (!input || !field || !suggest || !result || !clearBtn) return;
+
+    let activeIdx = -1;
+    let current = [];
+
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function renderSuggest(list) {
+      if (!list.length) {
+        suggest.innerHTML = '';
+        suggest.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      const shown = list.slice(0, 12);
+      suggest.innerHTML = shown.map((e, i) =>
+        `<li role="option" data-idx="${i}"${i === activeIdx ? ' class="active"' : ''}>`
+        + `<span class="ds-name">${esc(e.name)}</span>`
+        + `<span class="ds-okrug">${esc(e.okrug)}</span>`
+        + `<span class="ds-code">${esc(e.code)}</span>`
+        + '</li>'
+      ).join('') + (list.length > shown.length
+        ? `<li class="ds-empty" role="presentation">…ещё ${list.length - shown.length} — уточните запрос</li>`
+        : '');
+      suggest.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+    }
+
+    function renderResult(list, query) {
+      const q = String(query || '').trim();
+      if (!q) { result.innerHTML = ''; return; }
+      if (!list.length) {
+        result.innerHTML = `<span class="dr-miss">Район «${esc(q)}» не найден в справочнике.</span>`;
+        return;
+      }
+      const items = list.slice(0, 8);
+      const html = items.map(e =>
+        `<span class="dr-item"><b>${esc(e.code)}</b> ${esc(e.name)} <span>${esc(e.okrug)}</span></span>`
+      ).join('');
+      result.innerHTML = html + (list.length > items.length
+        ? `<span class="dr-more">…и ещё ${list.length - items.length}</span>`
+        : '');
+    }
+
+    function update(showSuggest) {
+      const q = input.value;
+      field.classList.toggle('has-value', !!q);
+      current = districtSearch(q);
+      activeIdx = -1;
+      renderResult(current, q);
+      if (showSuggest && q.trim()) renderSuggest(current);
+      else { suggest.hidden = true; input.setAttribute('aria-expanded', 'false'); }
+    }
+
+    function choose(entry) {
+      if (!entry) return;
+      input.value = entry.name;
+      field.classList.toggle('has-value', true);
+      current = districtSearch(entry.name).filter(e => e.name === entry.name);
+      if (!current.length) current = [entry];
+      activeIdx = -1;
+      renderResult(current, entry.name);
+      suggest.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+      input.focus();
+    }
+
+    input.addEventListener('input', () => update(true));
+    input.addEventListener('focus', () => { if (input.value.trim()) update(true); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (suggest.hidden) { update(true); return; }
+        const count = Math.min(current.length, 12);
+        if (!count) return;
+        e.preventDefault();
+        activeIdx = e.key === 'ArrowDown'
+          ? (activeIdx + 1) % count
+          : (activeIdx <= 0 ? count - 1 : activeIdx - 1);
+        renderSuggest(current);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (activeIdx >= 0 && current[activeIdx]) choose(current[activeIdx]);
+        else if (current.length === 1) choose(current[0]);
+        else if (current.length) { renderResult(current, input.value); suggest.hidden = true; }
+      } else if (e.key === 'Escape') {
+        suggest.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+      }
+    });
+    suggest.addEventListener('mousedown', (e) => {
+      const li = e.target.closest('li[data-idx]');
+      if (!li) return;
+      e.preventDefault();
+      choose(current[Number(li.dataset.idx)]);
+    });
+    clearBtn.addEventListener('click', () => {
+      input.value = '';
+      update(false);
+      input.focus();
+    });
+    document.addEventListener('click', (e) => {
+      if (!field.contains(e.target)) {
+        suggest.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+  initDistrictSearch();
 
   const MONTH_NAMES = [
     'январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
@@ -8556,13 +8904,19 @@
     if (!hit) return;
     const node = findFsNode(hit.path);
     if (!node) return;
-    if (viewerState.openPdf !== node) {
+    // PDF мог уже быть открыт раньше, а поверх него открыта таблица (или
+    // панель PDF скрыта) — тогда просто «переключаем» вид обратно на PDF:
+    // открываем документ заново, если панель PDF не активна.
+    const pdfHidden = pdfPanel.style.display === 'none'
+      || (xlsPanel && xlsPanel.style.display !== 'none');
+    if (viewerState.openPdf !== node || !viewerState.pdfDoc || pdfHidden) {
       await openViewerPdf(node);
     }
-    if (viewerState.openPdf !== node) return;
+    if (viewerState.openPdf !== node || !viewerState.pdfDoc) return;
     const order = visiblePageNumbers();
     const idx = order.indexOf(hit.page);
-    if (idx >= 0) await renderPdfPage(idx);
+    if (idx >= 0 && idx !== viewerState.selectedPage) await renderPdfPage(idx);
+    else if (idx === 0) await renderPdfPage(0);
   });
 
   // ================== ОТМЕНА ДЕЙСТВИЙ ==================
@@ -9702,7 +10056,7 @@
       socialStatus.textContent = 'Готово: изображения растянуты на оба блока. Нажмите «Сохранить макет», чтобы скачать результат.';
     } else if (topOk || bottomOk) {
       socialStatus.textContent = 'Загружено: ' + (topOk ? 'верхний блок' : '') + (topOk && bottomOk ? ', ' : '') + (bottomOk ? 'нижний блок' : '')
-        + '. Добавьте изображение во второй блок.';
+        + '. Добавьте изображение или PDF во второй блок.';
     }
   }
 
@@ -9718,19 +10072,81 @@
     updateSocialUi();
   }
 
+  // PDF в блок: первую страницу рендерим в картинку через pdf.js
+  async function socialPdfToImage(file) {
+    if (!window.pdfjsLib) throw new Error('pdf.js не загружен');
+    if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+    }
+    const buf = await file.arrayBuffer();
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf), ...PDF_OPEN_OPTIONS }).promise;
+    try {
+      const page = await doc.getPage(1);
+      const base = page.getViewport({ scale: 1 });
+      // Ширина рендера ~1600 px — достаточно для блока макета 1866×3543
+      const scale = Math.min(4, Math.max(1.5, 1600 / Math.max(1, base.width)));
+      const vp = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      page.cleanup();
+      const url = canvas.toDataURL('image/png');
+      const img = new Image();
+      await new Promise((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('не удалось подготовить страницу PDF'));
+        img.src = url;
+      });
+      return { img: img, pages: doc.numPages };
+    } finally {
+      try { await doc.destroy(); } catch (e) { /* уже закрыт */ }
+    }
+  }
+
+  function isSocialPdf(file) {
+    return !!file && (/\.pdf$/i.test(file.name || '') || file.type === 'application/pdf');
+  }
+
+  async function loadSocialBlockFile(which, file) {
+    if (!file) return;
+    if (isSocialPdf(file)) {
+      socialStatus.textContent = 'Чтение PDF «' + file.name + '»…';
+      try {
+        const res = await socialPdfToImage(file);
+        setSocialBlock(which, res.img, file.name);
+        if (res.pages > 1) {
+          socialStatus.textContent = 'PDF «' + file.name + '»: в блок поставлена первая страница (всего ' + res.pages + ' стр.).';
+        }
+      } catch (err) {
+        socialStatus.textContent = 'Не удалось открыть PDF: ' + ((err && err.message) || err);
+      }
+      return;
+    }
+    try {
+      const img = await socialBlobToImage(file);
+      setSocialBlock(which, img, file.name);
+    } catch (err) {
+      socialStatus.textContent = 'Не удалось открыть изображение: ' + ((err && err.message) || err);
+    }
+  }
+
   function setSocialBlock(which, img, name) {
     if (which === 'top') {
       socialState.topImg = img;
       socialState.topName = name;
       socialImgTop.src = img.src;
       socialZoneTop.classList.add('filled');
-      socialZoneTop.title = 'Верхний блок: ' + name + ' (нажмите или перетащите другое изображение, чтобы заменить)';
+      socialZoneTop.title = 'Верхний блок: ' + name + ' (нажмите или перетащите другое изображение или PDF, чтобы заменить)';
     } else {
       socialState.bottomImg = img;
       socialState.bottomName = name;
       socialImgBottom.src = img.src;
       socialZoneBottom.classList.add('filled');
-      socialZoneBottom.title = 'Нижний блок: ' + name + ' (нажмите или перетащите другое изображение, чтобы заменить)';
+      socialZoneBottom.title = 'Нижний блок: ' + name + ' (нажмите или перетащите другое изображение или PDF, чтобы заменить)';
     }
     updateSocialUi();
   }
@@ -9758,32 +10174,21 @@
     }
   }
 
-  // Картинка в блок: перетаскиванием или по нажатию на блок (выбор файла)
+  // Картинка или PDF в блок: перетаскиванием или по нажатию на блок (выбор файла)
   function bindSocialZone(zone, which, input) {
     zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
     zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
     zone.addEventListener('drop', async (e) => {
       e.preventDefault();
       zone.classList.remove('dragover');
-      const file = Array.from(e.dataTransfer.files || []).find(f => /^image\//.test(f.type));
-      if (!file) { socialStatus.textContent = 'Нужно перетащить изображение (PNG, JPG, WEBP…).'; return; }
-      try {
-        const img = await socialBlobToImage(file);
-        setSocialBlock(which, img, file.name);
-      } catch (err) {
-        socialStatus.textContent = 'Не удалось открыть изображение: ' + ((err && err.message) || err);
-      }
+      const file = Array.from(e.dataTransfer.files || []).find(f => /^image\//.test(f.type) || isSocialPdf(f));
+      if (!file) { socialStatus.textContent = 'Нужно перетащить изображение (PNG, JPG, WEBP…) или PDF-файл.'; return; }
+      await loadSocialBlockFile(which, file);
     });
     zone.addEventListener('click', () => input.click());
     input.addEventListener('change', async () => {
       const file = input.files && input.files[0];
-      if (!file) return;
-      try {
-        const img = await socialBlobToImage(file);
-        setSocialBlock(which, img, file.name);
-      } catch (err) {
-        socialStatus.textContent = 'Не удалось открыть изображение: ' + ((err && err.message) || err);
-      }
+      if (file) await loadSocialBlockFile(which, file);
       input.value = '';
     });
   }
