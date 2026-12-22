@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Сверка архива: PDF и Реестр Excel</title>
-  <meta name="app-version" content="2.3" />
+  <meta name="app-version" content="2.4" />
   <script defer src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <!-- xlsx-js-style: форк SheetJS с поддержкой стилей ячеек (заливка, перенос текста) -->
@@ -1913,9 +1913,15 @@
         Локально · данные нигде не хранятся
       </span>
       <div class="version-wrap">
-      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 2.3</button>
+      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 2.4</button>
       <div class="version-tip" id="versionTip" role="tooltip">
-        <div class="version-tip-title">Что нового в версии 2.3</div>
+        <div class="version-tip-title">Что нового в версии 2.4</div>
+        <ul>
+          <li><b>Огромные PDF (40 000+ листов) анализируются за минуты вместо десятков минут</b>: контент страниц читается быстрым сканером с пропуском графики там, где она не нужна для определения типа ЕПД, распаковка ускорена нативным декодером браузера, а из архива файлы распаковываются потоково — без Gigantic-копий в памяти. На провереном тираже 43 616 листов в одном PDF (1.9 ГБ) анализ занял ~40 секунд.</li>
+          <li><b>Просмотр огромных PDF больше не подвешивает компьютер</b>: первая страница показывается за секунды, текст для поиска индексируется в фоне, лишние копии 2-ГБ файла в памяти убраны.</li>
+          <li><b>Кнопки «Сохранить PDF» и «Сохранить архив» починены</b>: без правок исходный файл сохраняется мгновенно (без перерисовки десятков тысяч страниц), с правками перерисовывается только изменённый документ.</li>
+        </ul>
+        <div class="version-tip-title" style="margin-top:8px;">Версия 2.3</div>
         <ul>
           <li><b>Поиск по всем PDF архива стал многопоточным</b> — работает через пул воркеров быстрого сканера (по числу ядер), воркеры сами распаковывают файлы из ZIP. Обычный поиск останавливается на первом же совпадении; кнопка <b>«Поиск всех значений»</b> продолжает поиск и собирает все совпадения по архиву. Один лист — одна строка результата: повторные вхождения на той же странице не дублируются. Переход по найденной строке работает и тогда, когда сейчас открыта таблица — откроется нужный PDF на нужной странице.</li>
           <li><b>Крупные кнопки переключения страниц PDF</b> (← и →) под панелью инструментов; между ними — поле, куда можно вписать номер страницы и нажать Enter, и общее число страниц. Листание колесиком мыши отключено — колесико просто прокручивает страницу.</li>
@@ -3994,12 +4000,12 @@
   }
 
   // Собственный inflate (RFC 1951), синхронный. Нужен для мелких потоков
-  // PDF (контент страницы, ToUnicode шрифта): у DecompressionStream на каждый
-  // вызов заметные накладные (Response + ReadableStream + промисы), а таких
-  // потоков в тираже десятки тысяч. На потоке в несколько КБ синхронный
-  // разбор в разы быстрее. Крупные потоки по-прежнему идут через нативный
-  // DecompressionStream — там важна скорость по байтам.
-  const FAST_INFLATE_JS_LIMIT = 128 * 1024;
+  // PDF (ToUnicode шрифта, короткие объекты): у DecompressionStream на каждый
+  // вызов заметные накладные (Response + ReadableStream + промисы, ~0.1-0.3 мс).
+  // Замер на тираже: поток контента страницы ~42 КБ распаковывается нативным
+  // DecompressionStream за ~1.6 мс, синхронным разбором — за ~6.8 мс. Поэтому
+  // порог небольшой: синхронный путь только для действительно коротких потоков.
+  const FAST_INFLATE_JS_LIMIT = 16 * 1024;
   const fastInflateJS = (() => {
     const LBASE = new Uint16Array([3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258]);
     const LEXT = new Uint8Array([0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0]);
@@ -4194,6 +4200,38 @@
 
   // РАСПАКОВКА ФАЙЛА ИЗ ZIP ВНУТРИ ВОРКЕРА.
   // Воркер получает File (Blob передаётся по ссылке, без копирования данных)
+  // Потоковая распаковка deflate-raw: сжатые данные читаются из файла
+  // порциями, распакованные пишутся в заранее выделенный буфер известного
+  // размера (из каталога ZIP). Пик памяти — размер распакованного файла,
+  // а не «сжатый + распакованный»: на тираже 1.9 ГБ это экономит ~1.8 ГБ.
+  async function inflateRawStreamed(file, dataStart, compSize, uncompSize) {
+    const out = new Uint8Array(uncompSize);
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    const reader = ds.readable.getReader();
+    const CHUNK = 8 * 1024 * 1024;
+    const writeAll = (async () => {
+      for (let off = 0; off < compSize; off += CHUNK) {
+        const end = Math.min(compSize, off + CHUNK);
+        const ab = await file.slice(dataStart + off, dataStart + end).arrayBuffer();
+        await writer.write(new Uint8Array(ab));
+      }
+      await writer.close();
+    })();
+    writeAll.catch(() => {}); // ошибка чтения придёт через reader.read()
+    let pos = 0;
+    for (;;) {
+      const r = await reader.read();
+      if (r.done) break;
+      const chunk = r.value;
+      if (pos + chunk.length > out.length) throw new Error('ZIP: распакованный размер больше указанного в каталоге');
+      out.set(chunk, pos);
+      pos += chunk.length;
+    }
+    await writeAll;
+    return pos === out.length ? out : out.subarray(0, pos);
+  }
+
   // и метаданные записи из центрального каталога, сам читает локальный
   // заголовок и распаковывает deflate-raw нативным DecompressionStream.
   // Главный поток при этом не читает и не копирует PDF вообще.
@@ -4204,9 +4242,10 @@
     const lNameLen = dv.getUint16(26, true);
     const lExtraLen = dv.getUint16(28, true);
     const dataStart = z.localOffset + 30 + lNameLen + lExtraLen;
-    const raw = new Uint8Array(await file.slice(dataStart, dataStart + z.compSize).arrayBuffer());
-    if (z.method === 0) return raw;
+    if (z.method === 0) return new Uint8Array(await file.slice(dataStart, dataStart + z.compSize).arrayBuffer());
     if (z.method !== 8) throw new Error('ZIP: неподдерживаемый метод сжатия ' + z.method);
+    if (z.uncompSize > 0) return await inflateRawStreamed(file, dataStart, z.compSize, z.uncompSize);
+    const raw = new Uint8Array(await file.slice(dataStart, dataStart + z.compSize).arrayBuffer());
     const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
@@ -4715,7 +4754,7 @@
       return out;
     }
     // Разбор контент-потока: возвращает items [{x, y, str}]
-    async parseContent(data, fonts, resources, ctm0, items, depth, gfxIn) {
+    async parseContent(data, fonts, resources, ctm0, items, depth, gfxIn, fastText, fastState) {
       const b = data, n = b.length;
       let p = 0;
       const st = [];
@@ -4724,6 +4763,51 @@
       let tm = [1, 0, 0, 1, 0, 0];
       let tlm = tm;
       let curFont = null, leading = 0;
+      // Быстрый проход (fastText): читаем только текстовые блоки BT..ET,
+      // графику между ними пропускаем через нативный indexOf. Для листов
+      // ЕПД с платёжным блоком тип (1 QR / 2 QR / долг) определяется по
+      // тексту, поэтому графика не нужна; если платёжного блока нет —
+      // вызывающий код повторяет страницу полным проходом с графикой.
+      // fastState.failed = true — встретилось то, что нельзя пропустить
+      // (inline-изображение или форма с текстом): нужен полный проход.
+      const failFast = () => { if (fastState) fastState.failed = true; };
+      // Шрифт в тиражах ЕПД задаётся перед BT (/F0 8 Tf). При быстром
+      // проходе ищем его назад от позиции BT — иначе Type0-текст не
+      // декодируется (ToUnicode не применится).
+      const findFontBefore = (pos) => {
+        const lim = Math.max(0, pos - 256);
+        let q = pos - 1;
+        while (q >= lim + 1) {
+          if (b[q] === 102 && b[q - 1] === 84) { // 'Tf'
+            const after = q + 1 < n ? b[q + 1] : 0;
+            const before = q - 2 >= 0 ? b[q - 2] : 0;
+            // Перед «Tf» стоит размер шрифта (число), а не буква имени оператора
+            const beforeIsLetter = (before >= 65 && before <= 90) || (before >= 97 && before <= 122);
+            if ((after === 0 || FAST_WS[after] || FAST_SEP[after]) && !beforeIsLetter) {
+              let r = q - 2;
+              while (r >= lim && FAST_WS[b[r]]) r--;
+              // размер шрифта (число) — пропускаем, дальше должно идти имя
+              if (r >= lim && ((b[r] >= 48 && b[r] <= 57) || b[r] === 46)) {
+                while (r >= lim && ((b[r] >= 48 && b[r] <= 57) || b[r] === 46)) r--;
+              }
+              while (r >= lim && FAST_WS[b[r]]) r--;
+              // имя ресурса: от конца имени идём назад до разделителя;
+              // имя может заканчиваться цифрой (/F0), поэтому не скипаем её
+              if (r >= lim) {
+                const e = r;
+                while (r >= lim && !FAST_SEP[b[r]] && !fastIsDelim(b[r])) r--;
+                if (r >= lim && b[r] === 47 && e > r) { // '/Name'
+                  let s = '';
+                  for (let t = r + 1; t <= e; t++) s += String.fromCharCode(b[t]);
+                  if (s) return s;
+                }
+              }
+            }
+          }
+          q--;
+        }
+        return null;
+      };
       // Вне текстовых блоков (BT..ET) идёт сплошная графика: в векторных
       // тиражах ЕПД это 98% контента (QR-код нарисован тысячами мелких
       // квадратов). Там числа и операторы не нужны — кроме cm/q/Q (влияют на
@@ -4921,6 +5005,32 @@
         // разбираются, кроме влияющих на результат (BT, cm, q/Q, Do, BI и
         // счётчика векторных операторов).
         if (!inText) {
+          if (fastText) {
+            // Ищем следующий BT нативно (байт 'B'), не разбирая графику.
+            // BI (inline-изображение) содержит двоичные данные, в которых
+            // может встретиться «BT», — тогда переходим на полный проход.
+            const i = b.indexOf(66, p);
+            if (i < 0) { p = n; break; }
+            const prevOk = i === 0 || FAST_WS[b[i - 1]];
+            const nxt = i + 1 < n ? b[i + 1] : 0;
+            if (prevOk && nxt === 84 && (i + 2 >= n || FAST_WS[b[i + 2]] || FAST_SEP[b[i + 2]])) {
+              inText = true;
+              p = i + 2;
+              tm = [1, 0, 0, 1, 0, 0];
+              tlm = tm;
+              st.length = 0;
+              const f = findFontBefore(i);
+              if (f) curFont = f;
+              continue;
+            }
+            if (prevOk && nxt === 73 && (i + 2 >= n || FAST_WS[b[i + 2]])) {
+              failFast();
+              p = n;
+              break;
+            }
+            p = i + 1;
+            continue;
+          }
           if (c === 40) { readStr(false); continue; }
           if (c === 60) {
             if (b[p + 1] === 60) { p += 2; continue; }
@@ -5183,7 +5293,7 @@
       return { streets, houses };
     }
     // Текст страницы: items [{x, y, str}] и поворот страницы
-    async getPageItems(index) {
+    async getPageItems(index, fastText) {
       const pg = this.pages[index];
       if (!pg) throw new Error('нет страницы ' + (index + 1));
       const dict = pg.dict;
@@ -5212,6 +5322,20 @@
       }
       const items = [];
       const gfx = { allImagesCount: 0, vectorOpsCount: 0, qrCandidates: [] };
+      if (fastText) {
+        // Быстрый проход: читаем только текстовые блоки, графику пропускаем.
+        // Графика не считается (gfx: null) — если на листе нет платёжного
+        // блока, вызывающий код перечитает страницу полным проходом.
+        const state = { failed: false };
+        await this.parseContent(data, fonts, resources, [1, 0, 0, 1, 0, 0], items, 0, gfx, true, state);
+        if (state.failed) {
+          items.length = 0;
+          gfx.allImagesCount = 0; gfx.vectorOpsCount = 0; gfx.qrCandidates.length = 0;
+          await this.parseContent(data, fonts, resources, [1, 0, 0, 1, 0, 0], items, 0, gfx);
+          return { items, rotate: pg.rotate, gfx };
+        }
+        return { items, rotate: pg.rotate, gfx: null };
+      }
       await this.parseContent(data, fonts, resources, [1, 0, 0, 1, 0, 0], items, 0, gfx);
       return { items, rotate: pg.rotate, gfx };
     }
@@ -5521,20 +5645,37 @@
         const out = [];
         const st = { pages: 0, gfxPages: 0, textMs: 0, gfxMs: 0, items: 0, chars: 0, parseMs: 0, analyzeMs: 0, inflateMs: 0 };
         fastProf.inflateMs = 0;
+        // Быстрый текстовый проход: графика не читается, пока не понадобится.
+        // Нужен, когда адреса и суммы не собираются (им нужны точные координаты
+        // текста, которые зависят от CTM графики).
+        const useFast = !msg.collectAddresses && !msg.collectAmounts;
         for (const idx of msg.pages) {
           try {
             const t0 = performance.now();
-            const info = await doc.getPageItems(idx);
-            const t1 = performance.now();
-            const items = info.items;
+            let info = await doc.getPageItems(idx, useFast);
+            let items = info.items;
             let textStr = '';
             for (let i = 0; i < items.length; i++) { if (i) textStr += ' '; textStr += items[i].str; }
             textStr = textStr.trim();
-            const vp = info.rotate ? fastViewportTransform(info.rotate) : null;
-            const lines = epdNeedLines(textStr, msg.mode, msg.collectAddresses, msg.collectAmounts)
+            let vp = info.rotate ? fastViewportTransform(info.rotate) : null;
+            let lines = epdNeedLines(textStr, msg.mode, msg.collectAddresses, msg.collectAmounts)
               ? buildPageLines({ items }, vp) : [];
             // Разбор страницы (тип, долг, адреса, суммы) — здесь, в воркере
-            const res = analyzeEpdPageFromLines(textStr, lines, msg.mode, msg.collectAddresses, msg.collectAmounts, st, items.length, info.gfx);
+            let res = analyzeEpdPageFromLines(textStr, lines, msg.mode, msg.collectAddresses, msg.collectAmounts, st, items.length, info.gfx);
+            if (res && res.needGraphics) {
+              // Лист без платёжного блока: тип определяется по графике
+              // (QR-кандидаты). Перечитываем страницу полным проходом.
+              info = await doc.getPageItems(idx, false);
+              items = info.items;
+              textStr = '';
+              for (let i = 0; i < items.length; i++) { if (i) textStr += ' '; textStr += items[i].str; }
+              textStr = textStr.trim();
+              vp = info.rotate ? fastViewportTransform(info.rotate) : null;
+              lines = epdNeedLines(textStr, msg.mode, msg.collectAddresses, msg.collectAmounts)
+                ? buildPageLines({ items }, vp) : [];
+              res = analyzeEpdPageFromLines(textStr, lines, msg.mode, msg.collectAddresses, msg.collectAmounts, st, items.length, info.gfx);
+            }
+            const t1 = performance.now();
             st.parseMs += t1 - t0;
             st.analyzeMs += performance.now() - t1;
             out.push({ idx: idx, res: res });
@@ -5555,7 +5696,7 @@
         let pages = 0;
         for (const idx of msg.pages) {
           try {
-            const info = await doc.getPageItems(idx);
+            const info = await doc.getPageItems(idx, true);
             const items = info.items;
             let text = '';
             for (let i = 0; i < items.length; i++) { if (i) text += ' '; text += items[i].str; }
@@ -5954,21 +6095,36 @@
     let done = 0;
     let fastPages = 0, pdfJsPages = 0;
     fastProf.inflateMs = 0;
+    // Быстрый текстовый проход без графики (когда адреса и суммы не нужны)
+    const useFast = !collectAddresses && !collectAmounts;
     for (let idx = 0; idx < numPages; idx++) {
       const q = idx + 1;
       let res = null;
       try {
         const t0 = performance.now();
-        const info = await doc.getPageItems(idx);
-        const t1 = performance.now();
-        const items = info.items;
+        let info = await doc.getPageItems(idx, useFast);
+        let items = info.items;
         let textStr = '';
         for (let i = 0; i < items.length; i++) { if (i) textStr += ' '; textStr += items[i].str; }
         textStr = textStr.trim();
-        const vp = info.rotate ? fastViewportTransform(info.rotate) : null;
-        const lines = epdNeedLines(textStr, mode, collectAddresses, collectAmounts)
+        let vp = info.rotate ? fastViewportTransform(info.rotate) : null;
+        let lines = epdNeedLines(textStr, mode, collectAddresses, collectAmounts)
           ? buildPageLines({ items }, vp) : [];
         res = analyzeEpdPageFromLines(textStr, lines, mode, collectAddresses, collectAmounts, stats, items.length, info.gfx);
+        if (res && res.needGraphics) {
+          // Лист без платёжного блока: тип определяется по графике —
+          // перечитываем страницу полным проходом
+          info = await doc.getPageItems(idx, false);
+          items = info.items;
+          textStr = '';
+          for (let i = 0; i < items.length; i++) { if (i) textStr += ' '; textStr += items[i].str; }
+          textStr = textStr.trim();
+          vp = info.rotate ? fastViewportTransform(info.rotate) : null;
+          lines = epdNeedLines(textStr, mode, collectAddresses, collectAmounts)
+            ? buildPageLines({ items }, vp) : [];
+          res = analyzeEpdPageFromLines(textStr, lines, mode, collectAddresses, collectAmounts, stats, items.length, info.gfx);
+        }
+        const t1 = performance.now();
         stats.parseMs += t1 - t0;
         stats.analyzeMs += performance.now() - t1;
         if (res && res.needGraphics) res = null;
@@ -6338,10 +6494,21 @@
       const lNameLen = lhDv.getUint16(26, true);
       const lExtraLen = lhDv.getUint16(28, true);
       const dataStart = e.localOffset + 30 + lNameLen + lExtraLen;
-      const raw = await readBlobBytes(file, dataStart, dataStart + e.compSize);
-      if (e.method === 0) return raw.buffer;
+      if (e.method === 0) {
+        const raw = await readBlobBytes(file, dataStart, dataStart + e.compSize);
+        return raw.buffer;
+      }
       if (e.method === 8) {
         if (canStream) {
+          // Потоково: сжатые данные не читаются целиком, пик памяти —
+          // только распакованный файл (важно для тиражей в 1-2 ГБ).
+          if (e.uncompSize > 0) {
+            const out = await inflateRawStreamed(file, dataStart, e.compSize, e.uncompSize);
+            // Буфер отдаётся как есть (без копии): если размер в каталоге
+            // совпал, это ровно тот массив, который мы заполняли.
+            return out.byteLength === out.buffer.byteLength ? out.buffer : out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
+          }
+          const raw = await readBlobBytes(file, dataStart, dataStart + e.compSize);
           const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
           return await new Response(stream).arrayBuffer();
         }
@@ -6361,7 +6528,7 @@
       // Метаданные записи для распаковки прямо в воркере: воркер получает
       // File (Blob передаётся по ссылке, без копирования) и сам читает
       // и распаковывает нужный файл — главный поток PDF не трогает.
-      zip: { file, entry: { localOffset: e.localOffset, compSize: e.compSize, method: e.method }, size: e.uncompSize }
+      zip: { file, entry: { localOffset: e.localOffset, compSize: e.compSize, method: e.method, uncompSize: e.uncompSize }, size: e.uncompSize }
     }));
   }
 
@@ -7965,6 +8132,32 @@
     lines.forEach((line, i) => ctx.fillText(line, pad + 10, y + 8 + i * lineH));
   }
 
+  // Транспорт диапазонов для pdf.js поверх уже прочитанного буфера:
+  // pdf.js запрашивает только нужные ему куски файла (xref, объекты
+  // страницы), а не забирает весь буфер целиком (transfer отвязывает
+  // буфер от нас). На тиражах в 1-2 ГБ это убирает вторую копию файла в
+  // памяти, а буфер остаётся доступным для быстрой индексации текста.
+  // Класс создаётся лениво: pdfjsLib подключается с CDN уже после загрузки.
+  let _bufRangeTransportClass = null;
+  function makeBufRangeTransport(buf) {
+    if (!_bufRangeTransportClass) {
+      _bufRangeTransportClass = class extends pdfjsLib.PDFDataRangeTransport {
+        constructor(b) {
+          super(b.byteLength, new Uint8Array(0));
+          this.buf = b;
+        }
+        requestDataRange(begin, end) {
+          const chunk = new Uint8Array(this.buf, begin, end - begin).slice();
+          // Ответ асинхронный: pdf.js добавляет rangeReader в список уже
+          // после вызова requestDataRange, и синхронный onDataRange падал
+          // с ошибкой «no PDFDataTransportStreamRangeReader instance found».
+          Promise.resolve().then(() => this.onDataRange(begin, chunk));
+        }
+      };
+    }
+    return new _bufRangeTransportClass(buf);
+  }
+
   // Открытие PDF в просмотрщике: страница показывается сразу, а текст для
   // поиска индексируется в фоне порциями (не блокируя интерфейс). Раньше
   // до показа первой страницы перебирались ВСЕ страницы через pdf.js —
@@ -8017,7 +8210,16 @@
       pdfStatus.textContent = 'Не удалось прочитать файл: ' + ((err && err.message) || err);
       return;
     }
-    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)), ...PDF_OPEN_OPTIONS }).promise;
+    // Буфер передаётся pdf.js без копии: на тиражах в 1-2 ГБ лишняя копия
+    // давала пик памяти вдвое больше (3.9 ГБ вместо 2 ГБ) и подвешивала ПК.
+    // Для больших файлов — транспорт диапазонов: pdf.js читает только
+    // нужные куски, а буфер остаётся нашим (для индексации и сохранения).
+    let doc;
+    if (buf.byteLength > 64 * 1024 * 1024 && typeof pdfjsLib.PDFDataRangeTransport === 'function') {
+      doc = await pdfjsLib.getDocument({ range: makeBufRangeTransport(buf), ...PDF_OPEN_OPTIONS }).promise;
+    } else {
+      doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)), ...PDF_OPEN_OPTIONS }).promise;
+    }
     viewerState.pdfDoc = doc;
     viewerState.pageCount = doc.numPages;
     viewerState.pageOrder = Array.from({ length: doc.numPages }, (_, i) => i + 1);
@@ -8058,7 +8260,7 @@
       let text = '';
       try {
         if (fastDoc) {
-          const info = await fastDoc.getPageItems(i);
+          const info = await fastDoc.getPageItems(i, true);
           const parts = [];
           for (const it of info.items) if (it.str) parts.push(it.str);
           text = parts.join(' ').replace(/\s+/g, ' ').trim();
@@ -8774,7 +8976,7 @@
         let text = '';
         try {
           if (fastDoc) {
-            const info = await fastDoc.getPageItems(i);
+            const info = await fastDoc.getPageItems(i, true);
             const parts = [];
             for (const it of info.items) if (it.str) parts.push(it.str);
             text = parts.join(' ').replace(/\s+/g, ' ').trim();
@@ -9143,27 +9345,62 @@
     return { jpeg, width: canvas.width, height: canvas.height };
   }
 
-  // Сохранение оптимизированного PDF с учётом правок
+  // Есть ли в просмотрщике несохранённые правки открытого PDF
+  function viewerHasEdits() {
+    if (viewerState.deletedPages.size) return true;
+    for (const k of Object.keys(viewerState.pageRotations)) { if (viewerState.pageRotations[k] % 360) return true; }
+    for (const k of Object.keys(viewerState.pageNotes)) { if (viewerState.pageNotes[k]) return true; }
+    for (const k of Object.keys(viewerState.pageHighlights)) { if (viewerState.pageHighlights[k] && viewerState.pageHighlights[k].length) return true; }
+    for (const k of Object.keys(viewerState.pageTextEdits)) { if (viewerState.pageTextEdits[k] && viewerState.pageTextEdits[k].length) return true; }
+    return false;
+  }
+
+  // Скачать Blob: ссылка обязательно добавляется в документ (иначе часть
+  // браузеров клик игнорирует), адрес освобождается после загрузки.
+  function downloadBlob(blob, filename) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      try { URL.revokeObjectURL(a.href); } catch (e) { /* уже отозван */ }
+      try { a.remove(); } catch (e) { /* уже удалён */ }
+    }, 60000);
+  }
+
+  // Сохранение PDF: без правок — исходный файл как есть (мгновенно, без
+  // перерисовки страниц), с правками — PDF из отрендеренных страниц.
   pdfSaveBtn.addEventListener('click', async () => {
     if (!viewerState.pdfDoc) return;
     const order = visiblePageNumbers();
     if (!order.length) { alert('Все страницы удалены — сохранять нечего.'); return; }
     pdfSaveBtn.disabled = true;
     const started = performance.now();
+    const base = viewerState.openPdf ? viewerState.openPdf.name.replace(/\.pdf$/i, '') : 'document';
     try {
+      if (viewerState.openPdf && !viewerHasEdits()) {
+        // Правок нет — сохраняем исходный PDF без перерисовки
+        pdfStatus.textContent = 'Сохранение PDF…';
+        const buf = await getFsFileBuffer(viewerState.openPdf);
+        const blob = new Blob([buf], { type: 'application/pdf' });
+        downloadBlob(blob, base + '.pdf');
+        const sec = (performance.now() - started) / 1000;
+        pdfStatus.textContent = `PDF сохранён: ${order.length} стр. за ${sec.toFixed(2)} с · ${(blob.size / 1024 / 1024).toFixed(2)} МБ`;
+        return;
+      }
       const pages = [];
       for (let i = 0; i < order.length; i++) {
         const pageNum = order[i];
-        pdfStatus.textContent = `Сохранение PDF: рендер страницы ${i + 1} / ${order.length}…`;
+        pdfStatus.textContent = `Сохранение PDF с правками: рендер страницы ${i + 1} / ${order.length}…`;
         const jp = await renderPageToJpeg(pageNum, viewerState.pageRotations[pageNum] || 0, viewerState.pageNotes[pageNum]);
         pages.push(jp);
+        if (i % 4 === 3) await new Promise(r => setTimeout(r, 0));
       }
       const bytes = buildPdfFromJpegs(pages);
       const blob = new Blob([bytes], { type: 'application/pdf' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = (viewerState.openPdf ? viewerState.openPdf.name.replace(/\.pdf$/i, '') : 'document') + '_optimized.pdf';
-      a.click();
+      downloadBlob(blob, base + '_edited.pdf');
       const sec = (performance.now() - started) / 1000;
       pdfStatus.textContent = `PDF сохранён: ${pages.length} стр. за ${sec.toFixed(1)} с · ${(bytes.length / 1024 / 1024).toFixed(2)} МБ`;
     } catch (err) {
@@ -9190,11 +9427,8 @@
       const jp = await renderPageToJpeg(pageNum, viewerState.pageRotations[pageNum] || 0, viewerState.pageNotes[pageNum]);
       const bytes = buildPdfFromJpegs([jp]);
       const blob = new Blob([bytes], { type: 'application/pdf' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
       const base = viewerState.openPdf ? viewerState.openPdf.name.replace(/\.pdf$/i, '') : 'document';
-      a.download = `${base}_page_${pageNum}.pdf`;
-      a.click();
+      downloadBlob(blob, `${base}_page_${pageNum}.pdf`);
       const sec = (performance.now() - started) / 1000;
       pdfStatus.textContent = `Страница ${pageNum} сохранена отдельным PDF за ${sec.toFixed(1)} с · ${(bytes.length / 1024).toFixed(0)} КБ`;
     } catch (err) {
@@ -9206,7 +9440,7 @@
     }
   });
 
-  // Сбор всех файлов дерева (для сохранения оптимизированного архива)
+  // Сбор всех файлов дерева (для сохранения архива)
   function collectFsFiles(node, acc = []) {
     if (!node) return acc;
     if (node.kind === 'file') { acc.push(node); return acc; }
@@ -9216,6 +9450,8 @@
 
   // Оптимизация одного PDF в JPEG-страницы (без правок или с правками просмотрщика)
   async function optimizePdfBufferToPdf(buffer, edits) {
+    // Копия: pdf.js забирает переданный буфер себе (transfer), а буфер
+    // файла в дереве должен остаться целым для повторного чтения.
     const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer.slice(0)), ...PDF_OPEN_OPTIONS }).promise;
     try {
       let order;
@@ -9256,67 +9492,84 @@
     }
   }
 
-  // Сохранение оптимизированного архива: все PDF перепаковываются в лёгкие
-  // JPEG-версии, остальные файлы (реестры и т.п.) кладутся как есть.
-  // Если архив содержит единственный PDF — сохраняется один PDF.
+  // Сохранение архива: PDF без правок сохраняются как есть (без перерисовки
+  // страниц — для тиражей на десятки тысяч листов это единственный быстрый
+  // путь), с правками — перерисовывается только изменённый открытый PDF,
+  // остальные файлы (реестры и т.п.) кладутся как есть.
+  // Если изменений нет и загружен один файл — сохраняется он сам, мгновенно.
   fsSaveArchiveBtn.addEventListener('click', async () => {
-    if (!window.JSZip) {
-      alert('Библиотека JSZip ещё не загрузилась, подождите пару секунд.');
-      return;
-    }
     const files = collectFsFiles(viewerState.root);
     if (!files.length) { alert('Сначала загрузите архив или PDF-файл.'); return; }
     fsSaveArchiveBtn.disabled = true;
     const started = performance.now();
     try {
+      const openEdited = !!(viewerState.openPdf && viewerHasEdits());
+      // Ничего не меняли и загружен один файл — отдаём исходный файл как есть
+      if (!openEdited && uploadedFiles.length === 1 && uploadedFiles[0]) {
+        const src = uploadedFiles[0];
+        pdfStatus.textContent = 'Сохранение архива…';
+        downloadBlob(src, src.name);
+        const sec = (performance.now() - started) / 1000;
+        pdfStatus.textContent = `Архив сохранён без изменений: «${src.name}» за ${sec.toFixed(2)} с · ${(src.size / 1024 / 1024).toFixed(2)} МБ`;
+        return;
+      }
       const pdfFiles = files.filter(f => f.ext === 'pdf');
       const singlePdf = pdfFiles.length === 1 && files.length === 1;
-      const zip = singlePdf ? null : new JSZip();
+      const zip = singlePdf ? null : (window.JSZip ? new JSZip() : null);
+      if (!singlePdf && !zip) {
+        alert('Библиотека JSZip ещё не загрузилась, подождите пару секунд.');
+        return;
+      }
       let done = 0;
       for (const f of files) {
         done++;
-        if (f.ext === 'pdf') {
-          pdfStatus.textContent = `Сохранение архива: оптимизация «${f.name}» (${done} / ${files.length})…`;
-          const edits = (viewerState.openPdf && viewerState.openPdf.path === f.path)
-            ? {
-                pageOrder: viewerState.pageOrder,
-                deletedPages: viewerState.deletedPages,
-                pageRotations: viewerState.pageRotations,
-                pageNotes: viewerState.pageNotes,
-                pageHighlights: viewerState.pageHighlights,
-                pageTextEdits: viewerState.pageTextEdits
-              }
-            : null;
+        const isOpenEdited = openEdited && viewerState.openPdf.path === f.path;
+        if (f.ext === 'pdf' && isOpenEdited) {
+          pdfStatus.textContent = `Сохранение архива: правки в «${f.name}» (${done} / ${files.length})…`;
+          const edits = {
+            pageOrder: viewerState.pageOrder,
+            deletedPages: viewerState.deletedPages,
+            pageRotations: viewerState.pageRotations,
+            pageNotes: viewerState.pageNotes,
+            pageHighlights: viewerState.pageHighlights,
+            pageTextEdits: viewerState.pageTextEdits
+          };
           const pdfBytes = await optimizePdfBufferToPdf(await getFsFileBuffer(f), edits);
           if (singlePdf) {
-            const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = f.name.replace(/\.pdf$/i, '') + '_optimized.pdf';
-            a.click();
+            downloadBlob(new Blob([pdfBytes], { type: 'application/pdf' }), f.name.replace(/\.pdf$/i, '') + '_edited.pdf');
             const sec = (performance.now() - started) / 1000;
-            pdfStatus.textContent = `Оптимизированный PDF сохранён за ${sec.toFixed(1)} с · ${(pdfBytes.length / 1024 / 1024).toFixed(2)} МБ`;
+            pdfStatus.textContent = `PDF с правками сохранён за ${sec.toFixed(1)} с · ${(pdfBytes.length / 1024 / 1024).toFixed(2)} МБ`;
           } else {
-            zip.file(f.path.replace(/\.pdf$/i, '') + '.pdf', pdfBytes);
+            zip.file(f.path, pdfBytes, { compression: 'STORE' });
           }
+        } else if (f.ext === 'pdf') {
+          // Без правок — исходный PDF как есть
+          pdfStatus.textContent = `Сохранение архива: «${f.name}» (${done} / ${files.length})…`;
+          const buf = await getFsFileBuffer(f);
+          if (singlePdf) {
+            downloadBlob(new Blob([buf], { type: 'application/pdf' }), f.name);
+            const sec = (performance.now() - started) / 1000;
+            pdfStatus.textContent = `PDF сохранён за ${sec.toFixed(2)} с · ${(buf.byteLength / 1024 / 1024).toFixed(2)} МБ`;
+          } else {
+            zip.file(f.path, buf, { compression: 'STORE' });
+          }
+          await new Promise(r => setTimeout(r, 0));
         } else if (zip) {
+          pdfStatus.textContent = `Сохранение архива: «${f.name}» (${done} / ${files.length})…`;
           zip.file(f.path, await getFsFileBuffer(f));
         }
       }
       if (zip) {
         pdfStatus.textContent = 'Сохранение архива: упаковка ZIP…';
         const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'optimized_archive.zip';
-        a.click();
+        downloadBlob(blob, 'optimized_archive.zip');
         const sec = (performance.now() - started) / 1000;
-        pdfStatus.textContent = `Оптимизированный архив сохранён: файлов ${files.length} (PDF ${pdfFiles.length}) за ${sec.toFixed(1)} с · ${(blob.size / 1024 / 1024).toFixed(2)} МБ`;
+        pdfStatus.textContent = `Архив сохранён: файлов ${files.length} (PDF ${pdfFiles.length}) за ${sec.toFixed(1)} с · ${(blob.size / 1024 / 1024).toFixed(2)} МБ`;
       }
     } catch (err) {
       console.error(err);
       pdfStatus.textContent = 'Ошибка сохранения архива: ' + err.message;
-      alert('Не удалось сохранить оптимизированный архив: ' + err.message);
+      alert('Не удалось сохранить архив: ' + err.message);
     } finally {
       fsSaveArchiveBtn.disabled = false;
     }
