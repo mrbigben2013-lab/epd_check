@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Сверка архива: PDF и Реестр Excel</title>
-  <meta name="app-version" content="2.0" />
+  <meta name="app-version" content="2.1" />
   <script defer src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <!-- xlsx-js-style: форк SheetJS с поддержкой стилей ячеек (заливка, перенос текста) -->
@@ -1402,6 +1402,151 @@
     .pdf-stage, .xls-stage { background: #f0f0f2; }
     .version-tip { border-radius: var(--radius-md); }
 
+    /* --- Раздел «Социальная информация» --- */
+    .social-wrap {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 18px;
+      align-items: start;
+    }
+    .social-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .social-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .social-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .03em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .social-body { padding: 16px; }
+    .social-maket {
+      position: relative;
+      width: 100%;
+      max-width: 560px;
+      margin: 0 auto;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #f0f0f2;
+      box-shadow: 0 2px 14px rgba(0, 0, 0, 0.10);
+      user-select: none;
+    }
+    .social-maket img.base {
+      display: block;
+      width: 100%;
+      height: auto;
+      pointer-events: none;
+    }
+    .social-zone {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      border-radius: 10px;
+      background: #d2d2d7;
+      cursor: pointer;
+      overflow: hidden;
+      transition: background .15s, box-shadow .15s;
+    }
+    .social-zone:hover { background: #c4c4ca; }
+    .social-zone.dragover {
+      background: #b8b8c0;
+      box-shadow: inset 0 0 0 2px rgba(0, 113, 227, 0.55);
+    }
+    .social-zone.filled {
+      background: transparent;
+    }
+    .social-zone.filled:hover { background: transparent; }
+    .social-zone.filled.dragover { box-shadow: inset 0 0 0 2px rgba(0, 113, 227, 0.55); }
+    .social-zone .zone-hint {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      line-height: 1.2;
+      color: #3a3a3f;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      text-align: center;
+      pointer-events: none;
+    }
+    .social-zone .zone-hint small {
+      font-size: 11px;
+      font-weight: 400;
+      color: #6e6e73;
+    }
+    .social-zone.filled .zone-hint { display: none; }
+    .social-zone .zone-img {
+      display: none;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+    }
+    .social-zone.filled .zone-img { display: block; }
+    .social-zone.top.filled .zone-img { transform: rotate(180deg); }
+    .social-maket-empty {
+      display: none;
+      padding: 40px 20px;
+      border: 1.5px dashed rgba(0, 113, 227, 0.35);
+      border-radius: 14px;
+      text-align: center;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.6);
+    }
+    .social-maket-empty.show { display: block; }
+    .social-maket-empty.dragover { border-color: var(--primary); background: #fff; }
+    .social-maket-empty .sme-title { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+    .social-maket-empty .sme-sub { font-size: 12.5px; }
+    .social-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .social-row:first-child { padding-top: 0; }
+    .social-row:last-of-type { border-bottom: none; }
+    .social-row-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .social-row-title small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+    .social-row-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .social-file { font-size: 11.5px; color: var(--muted); word-break: break-all; }
+    .social-btn {
+      font-size: 12px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .social-btn:hover:not(:disabled) { background: #F2F8FD; border-color: #C3DCF0; }
+    .social-btn:disabled { opacity: .45; cursor: default; }
+    .social-btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      font-weight: 600;
+      box-shadow: 0 4px 14px rgba(0, 113, 227, 0.28);
+    }
+    .social-btn.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .social-save { width: 100%; padding: 10px 14px; font-size: 13px; margin-top: 10px; }
+    .social-status { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.45; }
+    @media (max-width: 960px) {
+      .social-wrap { grid-template-columns: 1fr; }
+    }
+
     @media (max-width: 960px) {
       .site-formats, .site-divider { display: none; }
     }
@@ -1451,9 +1596,13 @@
         Локально · данные нигде не хранятся
       </span>
       <div class="version-wrap">
-      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 2.0</button>
+      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 2.1</button>
       <div class="version-tip" id="versionTip" role="tooltip">
-        <div class="version-tip-title">Что нового в версии 2.0</div>
+        <div class="version-tip-title">Что нового в версии 2.1</div>
+        <ul>
+          <li>Новый раздел <b>«Социальная информация»</b>: макет ЕПД с двумя блоками, рассчитан на печать <b>237×450 мм</b> (ширина×высота). Макет загружается автоматически с GitHub (или перетаскиванием файла). Картинки перетаскиваются прямо в верхний и нижний блок, растягиваются на блок; верхний блок переворачивается на 180°. Кнопка <b>«Сохранить макет»</b> скачивает результат в PNG.</li>
+        </ul>
+        <div class="version-tip-title" style="margin-top:8px;">Версия 2.0</div>
         <ul>
           <li><b>«Оптимизация и просмотр» открывается мгновенно</b>: список файлов архива строится по центральному каталогу без распаковки, PDF читается и распаковывается только в момент открытия. Индексация текста для поиска идёт в фоне и больше не задерживает показ первой страницы.</li>
           <li><b>Просмотр таблиц из архива</b> (XLSX / XLS / CSV): кириллица переводится в читаемый вид (UTF-8 / windows-1251 / cp866 определяются автоматически). Кнопки <b>«Показатели таблицы»</b> (строк, столбцов, листов, кодировка) и <b>«Сохранить таблицу»</b> (CSV в UTF-8 с BOM, разделитель «;» — Excel открывает без «кракозябр»). Переключение листов книги.</li>
@@ -1521,6 +1670,9 @@
     </button>
     <button type="button" class="mode-tab" id="modeTabViewer" role="tab" aria-selected="false">
       <span class="mt-icon">🗂</span> Оптимизация и просмотр <span class="mt-badge" id="viewerBadge" style="display:none;">0</span>
+    </button>
+    <button type="button" class="mode-tab" id="modeTabSocial" role="tab" aria-selected="false">
+      <span class="mt-icon">🧩</span> Социальная информация
     </button>
   </div>
 
@@ -1823,6 +1975,58 @@
       </div>
     </div>
   </div>
+
+  <div class="viewer-panel" id="socialPanel">
+    <div class="social-wrap">
+      <div class="social-card">
+        <div class="social-head">
+          <span class="social-title">Макет ЕПД</span>
+          <span class="tb-info" id="socialMaketMeta">—</span>
+        </div>
+        <div class="social-body">
+          <div class="social-maket-empty show" id="socialMaketEmpty">
+            <div class="sme-title">Макет ЕПД не загружен</div>
+            <div class="sme-sub">Перетащите файл макета сюда или выберите кнопкой «Выбрать файл»</div>
+          </div>
+          <div class="social-maket" id="socialMaket" style="display:none;">
+            <img class="base" id="socialBaseImg" alt="Макет ЕПД" />
+            <div class="social-zone top" id="socialZoneTop" data-zone="top" title="Верхний блок — перетащите сюда изображение">
+              <span class="zone-hint">Верхний блок<small>перетащите изображение</small></span>
+              <img class="zone-img" id="socialImgTop" alt="" />
+            </div>
+            <div class="social-zone bottom" id="socialZoneBottom" data-zone="bottom" title="Нижний блок — перетащите сюда изображение">
+              <span class="zone-hint">Нижний блок<small>перетащите изображение</small></span>
+              <img class="zone-img" id="socialImgBottom" alt="" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="social-card">
+        <div class="social-head">
+          <span class="social-title">Изображения блоков</span>
+        </div>
+        <div class="social-body">
+          <div class="social-row">
+            <div class="social-row-title">Макет ЕПД
+              <small>изображение макета с размерами (PNG) · настроен под 237×450 мм (ширина×высота)</small>
+            </div>
+            <div class="social-row-actions">
+              <button type="button" class="social-btn" id="socialPickMaketBtn">Выбрать файл</button>
+            </div>
+          </div>
+          <div class="social-row">
+            <div class="social-row-title">Блоки макета
+              <small>перетащите картинку прямо на верхний или нижний блок — она растянется на блок. Верхний блок переворачивается вверх ногами, нижний встаёт как есть.</small>
+            </div>
+          </div>
+          <button type="button" class="social-btn primary social-save" id="socialSaveBtn" disabled>⬇ Сохранить макет</button>
+          <div class="social-status" id="socialStatus">Перетащите картинки в блоки на макете — они растянутся на блок и покажутся в результате.</div>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="socialFileInputMaket" accept="image/*" hidden />
+  </div>
 </div>
 
 <div class="modal-overlay" id="pageModal">
@@ -2052,6 +2256,8 @@
   const modeTabViewer = document.getElementById('modeTabViewer');
   const analysisPanel = document.getElementById('analysisPanel');
   const viewerPanel = document.getElementById('viewerPanel');
+  const socialPanel = document.getElementById('socialPanel');
+  const modeTabSocial = document.getElementById('modeTabSocial');
   const viewerBadge = document.getElementById('viewerBadge');
   const viewerEmpty = document.getElementById('viewerEmpty');
   const viewerLayout = document.getElementById('viewerLayout');
@@ -2109,14 +2315,22 @@
   let viewerStarted = false;
 
   function setAppMode(mode) {
-    appMode = mode === 'viewer' ? 'viewer' : 'analyze';
+    appMode = (mode === 'viewer' || mode === 'social') ? mode : 'analyze';
     const isViewer = appMode === 'viewer';
-    modeTabAnalyze.classList.toggle('active', !isViewer);
+    const isSocial = appMode === 'social';
+    modeTabAnalyze.classList.toggle('active', !isViewer && !isSocial);
     modeTabViewer.classList.toggle('active', isViewer);
-    modeTabAnalyze.setAttribute('aria-selected', String(!isViewer));
+    modeTabSocial.classList.toggle('active', isSocial);
+    modeTabAnalyze.setAttribute('aria-selected', String(!isViewer && !isSocial));
     modeTabViewer.setAttribute('aria-selected', String(isViewer));
-    analysisPanel.style.display = isViewer ? 'none' : '';
+    modeTabSocial.setAttribute('aria-selected', String(isSocial));
+    analysisPanel.style.display = (isViewer || isSocial) ? 'none' : '';
     viewerPanel.classList.toggle('active', isViewer);
+    socialPanel.classList.toggle('active', isSocial);
+    if (isSocial) {
+      if (typeof initSocialTab === 'function') initSocialTab();
+      return;
+    }
     // Файлы уже загружены — запускаем нужный режим без повторной загрузки
     if (isViewer) {
       if (uploadedFiles.length && !viewerStarted) {
@@ -2131,6 +2345,7 @@
 
   modeTabAnalyze.addEventListener('click', () => setAppMode('analyze'));
   modeTabViewer.addEventListener('click', () => setAppMode('viewer'));
+  modeTabSocial.addEventListener('click', () => setAppMode('social'));
 
   let archiveReports = [];
   let activeIndex = 0;
@@ -8138,6 +8353,7 @@
 
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 
+    if (appMode === 'social') return; // раздел «Социальная информация» файлы анализа не принимает
     const allowedExts = appMode === 'viewer' ? ['zip', 'rar', 'pdf', 'xlsx', 'xls', 'csv'] : ['zip', 'rar', 'pdf'];
     const validFiles = files.filter(f => allowedExts.includes(f.name.split('.').pop().toLowerCase()));
     if (validFiles.length === 0) {
@@ -8795,6 +9011,224 @@
 
     const fileLabel = debtReports.length === 1 ? debtReports[0].taskId : `пакет_${debtReports.length}_арх`;
     XLSX.writeFile(wb, `Долговые_${fileLabel}.xlsx`);
+  });
+
+  // ================== РАЗДЕЛ «СОЦИАЛЬНАЯ ИНФОРМАЦИЯ» ==================
+  // Макет ЕПД с размерами (1866×3543): два серых блока. В них можно
+  // перетащить картинки — они растягиваются на блок. Верхний блок
+  // переворачивается вверх ногами, нижний встаёт как есть.
+  const SOCIAL_MAKET_URL = 'https://raw.githubusercontent.com/mrbigben2013-lab/epd_check/main/'
+    + encodeURIComponent('Макет ЕПД с размерами.png');
+  // Координаты блоков в пикселях исходного макета 1866×3543
+  const SOCIAL_BOXES = {
+    top: { x: 123, y: 110, w: 1618, h: 1264 },
+    bottom: { x: 87, y: 2572, w: 1692, h: 853 }
+  };
+  const socialState = { maketImg: null, topImg: null, bottomImg: null, topName: '', bottomName: '', maketTried: false };
+
+  const socialBaseImg = document.getElementById('socialBaseImg');
+  const socialMaket = document.getElementById('socialMaket');
+  const socialMaketEmpty = document.getElementById('socialMaketEmpty');
+  const socialMaketMeta = document.getElementById('socialMaketMeta');
+  const socialZoneTop = document.getElementById('socialZoneTop');
+  const socialZoneBottom = document.getElementById('socialZoneBottom');
+  const socialImgTop = document.getElementById('socialImgTop');
+  const socialImgBottom = document.getElementById('socialImgBottom');
+  const socialSaveBtn = document.getElementById('socialSaveBtn');
+  const socialStatus = document.getElementById('socialStatus');
+  const socialInputMaket = document.getElementById('socialFileInputMaket');
+  const socialPickMaketBtn = document.getElementById('socialPickMaketBtn');
+
+  function socialBlobToImage(blob) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('не удалось прочитать изображение')); };
+      img.src = url;
+    });
+  }
+
+  // Зоны блоков на превью позиционируются в процентах от размеров макета
+  function applySocialBoxes() {
+    const img = socialState.maketImg;
+    if (!img) return;
+    const nw = img.naturalWidth || 1866;
+    const nh = img.naturalHeight || 3543;
+    const place = (zone, box) => {
+      zone.style.left = (box.x / nw * 100) + '%';
+      zone.style.top = (box.y / nh * 100) + '%';
+      zone.style.width = (box.w / nw * 100) + '%';
+      zone.style.height = (box.h / nh * 100) + '%';
+    };
+    place(socialZoneTop, SOCIAL_BOXES.top);
+    place(socialZoneBottom, SOCIAL_BOXES.bottom);
+  }
+
+  function updateSocialUi() {
+    socialSaveBtn.disabled = !socialState.maketImg;
+    if (!socialState.maketImg) return;
+    const topOk = !!socialState.topImg;
+    const bottomOk = !!socialState.bottomImg;
+    if (topOk && bottomOk) {
+      socialStatus.textContent = 'Готово: изображения растянуты на оба блока. Нажмите «Сохранить макет», чтобы скачать результат.';
+    } else if (topOk || bottomOk) {
+      socialStatus.textContent = 'Загружено: ' + (topOk ? 'верхний блок' : '') + (topOk && bottomOk ? ', ' : '') + (bottomOk ? 'нижний блок' : '')
+        + '. Добавьте изображение во второй блок.';
+    }
+  }
+
+  function setSocialMaket(img, name) {
+    socialState.maketImg = img;
+    socialBaseImg.src = img.src;
+    socialMaket.style.display = '';
+    socialMaketEmpty.classList.remove('show');
+    applySocialBoxes();
+    const nw = img.naturalWidth || 1866;
+    const nh = img.naturalHeight || 3543;
+    socialMaketMeta.textContent = name + ' · ' + nw + '×' + nh + ' px · 237×450 мм';
+    updateSocialUi();
+  }
+
+  function setSocialBlock(which, img, name) {
+    if (which === 'top') {
+      socialState.topImg = img;
+      socialState.topName = name;
+      socialImgTop.src = img.src;
+      socialZoneTop.classList.add('filled');
+      socialZoneTop.title = 'Верхний блок: ' + name + ' (перетащите другое изображение, чтобы заменить)';
+    } else {
+      socialState.bottomImg = img;
+      socialState.bottomName = name;
+      socialImgBottom.src = img.src;
+      socialZoneBottom.classList.add('filled');
+      socialZoneBottom.title = 'Нижний блок: ' + name + ' (перетащите другое изображение, чтобы заменить)';
+    }
+    updateSocialUi();
+  }
+
+  async function loadSocialMaketFromGithub() {
+    socialStatus.textContent = 'Загрузка макета с GitHub…';
+    try {
+      const resp = await fetch(SOCIAL_MAKET_URL, { cache: 'no-store' });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const blob = await resp.blob();
+      const img = await socialBlobToImage(blob);
+      setSocialMaket(img, 'Макет ЕПД с размерами.png');
+      socialStatus.textContent = 'Макет загружен. Перетащите картинки в верхний и нижний блоки.';
+    } catch (e) {
+      socialMaketEmpty.classList.add('show');
+      socialStatus.textContent = 'Не удалось загрузить макет с GitHub (' + ((e && e.message) || e)
+        + '). Перетащите файл макета сюда или выберите кнопкой «Выбрать файл».';
+    }
+  }
+
+  function initSocialTab() {
+    if (!socialState.maketTried && !socialState.maketImg) {
+      socialState.maketTried = true;
+      loadSocialMaketFromGithub();
+    }
+  }
+
+  // Перетаскивание картинки в блок
+  function bindSocialZone(zone, which) {
+    zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      const file = Array.from(e.dataTransfer.files || []).find(f => /^image\//.test(f.type));
+      if (!file) { socialStatus.textContent = 'Нужно перетащить изображение (PNG, JPG, WEBP…).'; return; }
+      try {
+        const img = await socialBlobToImage(file);
+        setSocialBlock(which, img, file.name);
+      } catch (err) {
+        socialStatus.textContent = 'Не удалось открыть изображение: ' + ((err && err.message) || err);
+      }
+    });
+  }
+  bindSocialZone(socialZoneTop, 'top');
+  bindSocialZone(socialZoneBottom, 'bottom');
+
+  // Загрузка своего макета: перетаскиванием на пустое поле или кнопкой
+  function bindSocialMaketDrop(el) {
+    el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('dragover'); });
+    el.addEventListener('dragleave', () => el.classList.remove('dragover'));
+    el.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      el.classList.remove('dragover');
+      const file = Array.from(e.dataTransfer.files || []).find(f => /^image\//.test(f.type));
+      if (!file) return;
+      try {
+        const img = await socialBlobToImage(file);
+        setSocialMaket(img, file.name);
+        socialStatus.textContent = 'Макет загружен. Перетащите картинки в верхний и нижний блоки.';
+      } catch (err) {
+        socialStatus.textContent = 'Не удалось открыть макет: ' + ((err && err.message) || err);
+      }
+    });
+  }
+  bindSocialMaketDrop(socialMaketEmpty);
+  socialPickMaketBtn.addEventListener('click', () => socialInputMaket.click());
+  socialInputMaket.addEventListener('change', async () => {
+    const file = socialInputMaket.files && socialInputMaket.files[0];
+    if (!file) return;
+    try {
+      const img = await socialBlobToImage(file);
+      setSocialMaket(img, file.name);
+      socialStatus.textContent = 'Макет загружен. Перетащите картинки в верхний и нижний блоки.';
+    } catch (err) {
+      socialStatus.textContent = 'Не удалось открыть макет: ' + ((err && err.message) || err);
+    }
+    socialInputMaket.value = '';
+  });
+
+  // Итоговый макет: исходная картинка + картинки блоков (верхняя — на 180°)
+  function buildSocialCanvas() {
+    const img = socialState.maketImg;
+    const nw = img.naturalWidth || 1866;
+    const nh = img.naturalHeight || 3543;
+    const canvas = document.createElement('canvas');
+    canvas.width = nw;
+    canvas.height = nh;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, nw, nh);
+    const drawBlock = (blockImg, box, rotated) => {
+      if (!blockImg) return;
+      ctx.save();
+      if (rotated) {
+        ctx.translate(box.x + box.w / 2, box.y + box.h / 2);
+        ctx.rotate(Math.PI);
+        ctx.drawImage(blockImg, -box.w / 2, -box.h / 2, box.w, box.h);
+      } else {
+        ctx.drawImage(blockImg, box.x, box.y, box.w, box.h);
+      }
+      ctx.restore();
+    };
+    drawBlock(socialState.topImg, SOCIAL_BOXES.top, true);
+    drawBlock(socialState.bottomImg, SOCIAL_BOXES.bottom, false);
+    return canvas;
+  }
+
+  socialSaveBtn.addEventListener('click', async () => {
+    if (!socialState.maketImg) return;
+    socialSaveBtn.disabled = true;
+    socialStatus.textContent = 'Формирование макета…';
+    try {
+      const canvas = buildSocialCanvas();
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+      if (!blob) throw new Error('не удалось сформировать PNG');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'Макет ЕПД с изображениями.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      socialStatus.textContent = `Макет сохранён: ${canvas.width}×${canvas.height}, ${(blob.size / 1024).toFixed(0)} КБ`;
+    } catch (err) {
+      socialStatus.textContent = 'Ошибка сохранения: ' + ((err && err.message) || err);
+    } finally {
+      socialSaveBtn.disabled = false;
+    }
   });
 </script>
 </body>
