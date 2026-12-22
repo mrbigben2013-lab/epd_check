@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Сверка архива: PDF и Реестр Excel</title>
-  <meta name="app-version" content="1.9" />
+  <meta name="app-version" content="2.0" />
   <script defer src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <!-- xlsx-js-style: форк SheetJS с поддержкой стилей ячеек (заливка, перенос текста) -->
@@ -1139,6 +1139,38 @@
     }
     .pdf-page-canvas.selected { outline: 3px solid var(--accent); outline-offset: 2px; }
     .pdf-status { padding: 8px 14px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); background: #FCFDFE; }
+    .xls-stats {
+      margin: 10px 12px 0;
+      padding: 8px 10px;
+      border: 1px solid #C3DCF0;
+      border-radius: 8px;
+      background: #F5FAFF;
+      font-size: 12px;
+      color: #1B5E8C;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 16px;
+    }
+    .xls-stats b { font-variant-numeric: tabular-nums; }
+    .xls-stage {
+      padding: 14px;
+      background: #EEF2F6;
+      min-height: 300px;
+      max-height: 72vh;
+      overflow: auto;
+    }
+    .xls-table { border-collapse: collapse; background: #fff; font-size: 12px; box-shadow: 0 2px 10px rgba(15, 40, 70, .12); }
+    .xls-table td {
+      border: 1px solid #D5DEE8;
+      padding: 5px 8px;
+      text-align: left;
+      vertical-align: top;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-width: 420px;
+    }
+    .xls-table tr:nth-child(even) td { background: #FAFCFE; }
+    .xls-more { padding: 8px 2px; font-size: 11px; color: var(--muted); }
 
     @media (max-width: 900px) {
       .viewer-layout { grid-template-columns: 1fr; }
@@ -1156,13 +1188,278 @@
       .actions { width: 100%; }
       .actions button { flex: 1 1 auto; }
     }
+
+    /* ================== ДИЗАЙН 2.0: ЛАКОНИЧНЫЙ СТИЛЬ APPLE ================== */
+    :root {
+      --bg: #f5f5f7;
+      --card: #ffffff;
+      --border: rgba(0, 0, 0, 0.08);
+      --text: #1d1d1f;
+      --muted: #6e6e73;
+      --primary: #0071e3;
+      --primary-hover: #0062c4;
+      --accent: #0071e3;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.04);
+      --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(0, 0, 0, 0.07);
+      --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.14);
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 0;
+      line-height: 1.5;
+      letter-spacing: -0.005em;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 32px 24px 64px;
+      width: 100%;
+      flex: 1 0 auto;
+    }
+    h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.03em; color: #1d1d1f; }
+    .subtitle { color: var(--muted); font-size: 15px; letter-spacing: -0.01em; }
+
+    /* Шапка сайта */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(255, 255, 255, 0.72);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    }
+    .site-header-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 16px;
+      flex-wrap: wrap;
+    }
+    .site-brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      min-width: 0;
+      flex: 1 1 240px;
+      text-decoration: none;
+      color: inherit;
+    }
+    .site-logo {
+      flex: 0 0 auto;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(150deg, #0a84ff 0%, #0060df 55%, #004bb5 100%);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 16px rgba(0, 96, 223, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    }
+    .site-logo svg { width: 24px; height: 24px; display: block; }
+    .site-brand-text { display: flex; flex-direction: column; min-width: 0; }
+    .site-title {
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: #1d1d1f;
+      line-height: 1.2;
+    }
+    .site-desc {
+      font-size: 12.5px;
+      font-weight: 400;
+      color: var(--muted);
+      letter-spacing: -0.005em;
+      line-height: 1.3;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .site-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px 10px;
+      flex-wrap: wrap;
+      flex: 0 0 auto;
+      justify-content: flex-end;
+    }
+    .site-local {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #1d1d1f;
+      background: rgba(0, 113, 227, 0.07);
+      border: 1px solid rgba(0, 113, 227, 0.14);
+      padding: 5px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+      letter-spacing: -0.005em;
+    }
+    .site-local svg { width: 13px; height: 13px; flex: 0 0 auto; }
+    .site-formats { display: inline-flex; align-items: center; gap: 6px; }
+    .site-fmt {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 34px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .03em;
+      background: rgba(0, 0, 0, 0.045);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      color: #4a4a4f;
+      user-select: none;
+    }
+    .site-fmt.accent { background: rgba(0, 113, 227, 0.08); border-color: rgba(0, 113, 227, 0.16); color: #0071e3; }
+    .site-divider { width: 1px; height: 22px; background: rgba(0, 0, 0, 0.1); flex: 0 0 auto; }
+    .site-header::after {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; bottom: -1px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(0, 113, 227, 0.35), rgba(0, 113, 227, 0.08), transparent);
+      pointer-events: none;
+    }
+    .site-header::before {
+      content: "";
+      position: absolute;
+      top: -40px; right: 12%;
+      width: 360px; height: 120px;
+      background: radial-gradient(closest-side, rgba(0, 113, 227, 0.10), transparent);
+      pointer-events: none;
+    }
+    .site-header .version-wrap { margin-bottom: 0; }
+    .site-header .version-tag { opacity: 0.75; color: #1d1d1f; background: rgba(0, 0, 0, 0.04); border-color: rgba(0, 0, 0, 0.08); }
+    .site-header .version-tip { left: auto; right: 0; }
+
+    /* Карточки, панели и кнопки в стиле Apple */
+    .card, .dropzone, .status-bar, .fs-panel, .pdf-panel, .viewer-panel, .mode-tabs {
+      border-radius: var(--radius-lg);
+      border-color: var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .card { transition: transform .2s ease, box-shadow .2s ease; }
+    .card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+    .dropzone {
+      border: 1.5px dashed rgba(0, 113, 227, 0.35);
+      background: rgba(255, 255, 255, 0.7);
+      padding: 44px 24px;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: var(--shadow-md);
+    }
+    .dropzone-title { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+    .fmt-tag {
+      background: rgba(0, 113, 227, 0.08);
+      border: 1px solid rgba(0, 113, 227, 0.16);
+      color: var(--primary);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 11px;
+    }
+    .mode-tabs { background: rgba(0, 0, 0, 0.04); padding: 4px; gap: 4px; border: none; box-shadow: none; display: inline-flex; }
+    .mode-tab { border-radius: 999px; border: none; background: transparent; font-weight: 500; }
+    .mode-tab.active { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+    .primary, button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      border-radius: 999px;
+      font-weight: 600;
+      box-shadow: 0 4px 14px rgba(0, 113, 227, 0.28);
+    }
+    .primary:hover:not(:disabled), button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .actions button, .help-btn, .sum-toggle, .log-download {
+      border-radius: 999px;
+    }
+    .help-btn { border-radius: 999px; }
+    .pdf-toolbar button, .pdf-toolbar select, .pdf-toolbar input[type="search"], .text-edit-pop button, .text-edit-pop input[type="text"], .fs-head button, .lf-nav {
+      border-radius: 999px;
+    }
+    .pdf-toolbar { background: rgba(0, 0, 0, 0.025); }
+    .console { background: #fafafa; border-color: var(--border); }
+    .pdf-head, .fs-head { background: transparent; }
+    .pdf-stage, .xls-stage { background: #f0f0f2; }
+    .version-tip { border-radius: var(--radius-md); }
+
+    @media (max-width: 960px) {
+      .site-formats, .site-divider { display: none; }
+    }
+    @media (max-width: 720px) {
+      .container { padding: 22px 16px 40px; }
+      .site-header-inner { padding: 10px 16px; flex-wrap: wrap; gap: 10px; }
+      .site-formats, .site-divider { display: none; }
+      .site-desc { display: none; }
+    }
   </style>
 </head>
 <body>
-<div class="version-wrap">
-      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 1.9</button>
+<header class="site-header">
+  <div class="site-header-inner">
+    <div class="site-brand">
+      <span class="site-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="5" y="2.5" width="14" height="19" rx="3" fill="#fff" fill-opacity="0.95"/>
+          <rect x="8" y="5.6" width="8" height="2" rx="1" fill="#0a6fe0"/>
+          <rect x="8" y="9.4" width="8" height="1.4" rx="0.7" fill="#8fb9ee"/>
+          <rect x="8" y="12.1" width="6" height="1.4" rx="0.7" fill="#8fb9ee"/>
+          <rect x="8" y="15.4" width="4" height="4" rx="1" fill="#0a6fe0"/>
+          <rect x="13.4" y="15.4" width="1.4" height="1.4" rx="0.3" fill="#0a6fe0"/>
+          <rect x="15.4" y="17.4" width="1.4" height="1.4" rx="0.3" fill="#0a6fe0"/>
+          <rect x="15.4" y="15.4" width="1.4" height="1.4" rx="0.3" fill="#8fb9ee"/>
+          <rect x="13.4" y="17.4" width="1.4" height="1.4" rx="0.3" fill="#8fb9ee"/>
+        </svg>
+      </span>
+      <span class="site-brand-text">
+        <span class="site-title">Сверка архивов ЕПД</span>
+        <span class="site-desc">Проверка тиражей платежных документов и реестров</span>
+      </span>
+    </div>
+    <div class="site-header-actions">
+      <span class="site-formats" aria-label="Поддерживаемые форматы">
+        <span class="site-fmt accent">PDF</span>
+        <span class="site-fmt">ZIP</span>
+        <span class="site-fmt">RAR</span>
+        <span class="site-fmt">XLSX</span>
+      </span>
+      <span class="site-divider" aria-hidden="true"></span>
+      <span class="site-local">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M12 2.5 4.5 5.4v6c0 4.6 3.1 8.4 7.5 10.1 4.4-1.7 7.5-5.5 7.5-10.1v-6L12 2.5Z" stroke="#0071e3" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="m8.8 12.1 2.2 2.2 4.3-4.4" stroke="#0071e3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Локально · данные нигде не хранятся
+      </span>
+      <div class="version-wrap">
+      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 2.0</button>
       <div class="version-tip" id="versionTip" role="tooltip">
-        <div class="version-tip-title">Что нового в версии 1.9</div>
+        <div class="version-tip-title">Что нового в версии 2.0</div>
+        <ul>
+          <li><b>«Оптимизация и просмотр» открывается мгновенно</b>: список файлов архива строится по центральному каталогу без распаковки, PDF читается и распаковывается только в момент открытия. Индексация текста для поиска идёт в фоне и больше не задерживает показ первой страницы.</li>
+          <li><b>Просмотр таблиц из архива</b> (XLSX / XLS / CSV): кириллица переводится в читаемый вид (UTF-8 / windows-1251 / cp866 определяются автоматически). Кнопки <b>«Показатели таблицы»</b> (строк, столбцов, листов, кодировка) и <b>«Сохранить таблицу»</b> (CSV в UTF-8 с BOM, разделитель «;» — Excel открывает без «кракозябр»). Переключение листов книги.</li>
+          <li><b>Обновлён дизайн</b>: лаконичный стиль в духе Apple — полупрозрачная шапка, скруглённые карточки, мягкие тени, синие акценты.</li>
+        </ul>
+        <div class="version-tip-title" style="margin-top:8px;">Версия 1.9</div>
         <ul>
           <li><b>Исправлено чтение нового формата ЕПД</b>: текст в PDF рисуется массивами <code>TJ</code> из hex-строк — теперь такой массив читается как одна строка, поэтому находятся «ИЗВЕЩЕНИЕ», «КОД ПЛАТЕЛЬЩИКА», «Итого к оплате», адреса. Раньше на новом формате все листы уходили в «Без QR-кода» и без сумм.</li>
           <li><b>Ускорен разбор векторных листов</b>: вне текстовых блоков (BT..ET) контент-поток разбирается быстрым проходом без сбора операндов — QR-код из тысяч мелких квадратов больше не тормозит анализ. Разбор страницы ускорен примерно в 2 раза.</li>
@@ -1195,14 +1492,11 @@
           <li>В лог добавлена разбивка по каждому PDF: сколько листов разобрано <b>по тексту</b> и сколько потребовало <b>чтения графики</b>.</li>
         </ul>
       </div>
+      </div>
     </div>
+  </div>
+</header>
 <div class="container">
-  <header>
-    <div class="badge-top">Локально в браузере</div>
-    <h1>Проверка и сверка архивов</h1>
-    <p class="subtitle">Пакетная сверка архивов по страницам PDF, разделам (Улицы / Дома) и реестру Excel</p>
-  </header>
-
   <div class="dropzone" id="dropzone">
     <div class="dropzone-title">Перетащите архивы или PDF-файлы сюда либо выберите файлы</div>
     <div class="subtitle">Файлы обрабатываются локально на вашем устройстве без отправки на сервер</div>
@@ -1511,6 +1805,22 @@
         <div class="pdf-stage" id="pdfStage"></div>
         <div class="pdf-status" id="pdfStatus">Оптимизация не выполнялась.</div>
       </div>
+
+      <div class="pdf-panel" id="xlsPanel" style="display:none;">
+        <div class="pdf-head">
+          <span class="pdf-head-title" id="xlsFileName">Таблица</span>
+          <span class="tb-info" id="xlsFileMeta"></span>
+        </div>
+        <div class="pdf-toolbar">
+          <label for="xlsSheetSelect" class="tb-info">Лист:</label>
+          <select id="xlsSheetSelect" title="Лист книги"></select>
+          <button type="button" id="xlsStatsBtn" title="Показатели таблицы: сколько строк, столбцов и листов">📊 Показатели таблицы</button>
+          <button type="button" id="xlsSaveBtn" title="Сохранить таблицу в CSV (кириллица, UTF-8 с BOM)">⬇ Сохранить таблицу</button>
+        </div>
+        <div class="xls-stats" id="xlsStats" style="display:none;"></div>
+        <div class="xls-stage" id="xlsStage"></div>
+        <div class="pdf-status" id="xlsStatus">Таблица не открыта.</div>
+      </div>
     </div>
   </div>
 </div>
@@ -1753,6 +2063,15 @@
   const pdfFileMeta = document.getElementById('pdfFileMeta');
   const pdfStage = document.getElementById('pdfStage');
   const pdfStatus = document.getElementById('pdfStatus');
+  const xlsPanel = document.getElementById('xlsPanel');
+  const xlsFileName = document.getElementById('xlsFileName');
+  const xlsFileMeta = document.getElementById('xlsFileMeta');
+  const xlsSheetSelect = document.getElementById('xlsSheetSelect');
+  const xlsStatsBtn = document.getElementById('xlsStatsBtn');
+  const xlsSaveBtn = document.getElementById('xlsSaveBtn');
+  const xlsStats = document.getElementById('xlsStats');
+  const xlsStage = document.getElementById('xlsStage');
+  const xlsStatus = document.getElementById('xlsStatus');
   const pdfPageInfo = document.getElementById('pdfPageInfo');
   const pdfPrevPage = document.getElementById('pdfPrevPage');
   const pdfNextPage = document.getElementById('pdfNextPage');
@@ -6369,7 +6688,12 @@
     currentVp: null,
     currentPageNum: 0,
     // Стек отмены действий: снимки состояния правок до изменения
-    undoStack: []
+    undoStack: [],
+    // Фоновая индексация текста для поиска: токен отмены и состояние
+    indexToken: 0,
+    indexState: null,
+    // Открытая таблица (XLSX/XLS/CSV): книга, лист, строки
+    xls: null
   };
 
   function fsEsc(s) {
@@ -6392,7 +6716,7 @@
           child = isFile
             ? {
                 name: part, path: acc, kind: 'file',
-                size: e.size || 0, buffer: e.buffer,
+                size: e.size || 0, buffer: e.buffer, load: e.load || null,
                 ext: (part.split('.').pop() || '').toLowerCase()
               }
             : { name: part, path: acc, kind: 'folder', children: [] };
@@ -6466,12 +6790,15 @@
     if (!node) return;
     if (node.ext === 'pdf') {
       openViewerPdf(node);
+    } else if (['xlsx', 'xls', 'csv'].includes(node.ext)) {
+      openViewerTable(node);
     } else {
       pdfPanel.style.display = '';
+      xlsPanel.style.display = 'none';
       pdfFileName.textContent = node.name;
       pdfFileMeta.textContent = formatBytes(node.size);
-      pdfStage.innerHTML = `<div class="fs-empty">Файл «${fsEsc(node.name)}» не является PDF — предпросмотр недоступен.<br>Размер: ${formatBytes(node.size)}</div>`;
-      pdfStatus.textContent = 'Предпросмотр поддерживается только для PDF-файлов.';
+      pdfStage.innerHTML = `<div class="fs-empty">Файл «${fsEsc(node.name)}» не является PDF или таблицей — предпросмотр недоступен.<br>Размер: ${formatBytes(node.size)}</div>`;
+      pdfStatus.textContent = 'Предпросмотр поддерживается для PDF-файлов и таблиц Excel/CSV.';
     }
   });
 
@@ -6482,7 +6809,22 @@
     renderFsTree();
   });
 
-  // Открытие файлов в просмотрщике: распаковка архивов и построение дерева
+  // Содержимое файла дерева читается по требованию: для ZIP/RAR это
+  // распаковка одной записи, для одиночного PDF — чтение File. Раньше при
+  // открытии вкладки распаковывались ВСЕ файлы архива (2 ГБ — минуты).
+  async function getFsFileBuffer(node) {
+    if (node.buffer) return node.buffer;
+    if (typeof node.load === 'function') {
+      const buf = await node.load();
+      node.buffer = buf;
+      return buf;
+    }
+    throw new Error('Не удалось прочитать файл ' + node.name);
+  }
+
+  // Открытие файлов в просмотрщике: список файлов архива и дерево папок
+  // строятся по центральному каталогу, без распаковки. PDF читается и
+  // распаковывается только в момент открытия на просмотр.
   async function openViewerFiles(files) {
     if (!window.JSZip || !window.pdfjsLib) {
       alert('Библиотеки ещё загружаются, подождите 2-3 секунды и попробуйте снова.');
@@ -6493,9 +6835,11 @@
     viewerEmpty.style.display = 'none';
     viewerLayout.style.display = '';
     pdfPanel.style.display = 'none';
+    xlsPanel.style.display = 'none';
+    viewerState.xls = null;
     viewerBadge.style.display = '';
     viewerBadge.textContent = String(files.length);
-    fsTree.innerHTML = '<div class="fs-empty">Распаковка архивов…</div>';
+    fsTree.innerHTML = '<div class="fs-empty">Чтение списка файлов…</div>';
     fsPath.textContent = '—';
     fsUpBtn.style.display = 'none';
 
@@ -6504,22 +6848,51 @@
       const ext = (f.name.split('.').pop() || '').toLowerCase();
       try {
         if (ext === 'pdf') {
-          const buf = await f.arrayBuffer();
-          entries.push({ path: f.name, buffer: buf, size: f.size });
+          entries.push({
+            path: f.name,
+            size: f.size,
+            load: () => f.arrayBuffer()
+          });
+        } else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') {
+          entries.push({
+            path: f.name,
+            size: f.size,
+            load: () => f.arrayBuffer()
+          });
         } else if (ext === 'zip') {
-          const zip = await JSZip.loadAsync(f);
-          const all = Object.values(zip.files).filter(x => !x.dir && !x.name.startsWith('__MACOSX'));
           const base = f.name.replace(/\.zip$/i, '');
-          for (const ent of all) {
-            const buf = await ent.async('arraybuffer');
-            entries.push({ path: base + '/' + ent.name, buffer: buf, size: buf.byteLength });
+          let list = null;
+          try {
+            list = await openZipArchive(f);
+          } catch (streamErr) {
+            // Запасной путь: обычный JSZip (архив целиком в память)
+            const zip = await JSZip.loadAsync(f);
+            list = Object.values(zip.files)
+              .filter(x => !x.dir && !x.name.startsWith('__MACOSX'))
+              .map(ent => ({
+                name: ent.name,
+                size: ent._data ? ent._data.uncompressedSize : 0,
+                load: () => ent.async('arraybuffer')
+              }));
+          }
+          for (const ent of list) {
+            if (ent.name.endsWith('/') || ent.name.startsWith('__MACOSX')) continue;
+            entries.push({
+              path: base + '/' + ent.name,
+              size: ent.size || 0,
+              load: ent.load
+            });
           }
         } else if (ext === 'rar') {
-          const buf = await f.arrayBuffer();
-          const list = await extractRarFiles(buf);
           const base = f.name.replace(/\.rar$/i, '');
+          const list = await extractRarEntries(await f.arrayBuffer());
           for (const ent of list) {
-            entries.push({ path: base + '/' + ent.name, buffer: ent.buffer, size: ent.buffer.byteLength });
+            entries.push({
+              path: base + '/' + ent.name,
+              size: ent.size || (ent.buffer ? ent.buffer.byteLength : 0),
+              buffer: ent.buffer || null,
+              load: ent.load || null
+            });
           }
         }
       } catch (err) {
@@ -6537,6 +6910,201 @@
       if (node) openViewerPdf(node);
     }
   }
+
+  // ================== ПРОСМОТР ТАБЛИЦ (XLSX / XLS / CSV) ==================
+  // Текст CSV из архива может быть в UTF-8, windows-1251 или cp866 —
+  // определяем кодировку и переводим в кириллицу, чтобы не было «кракозябр».
+  function decodeTableText(buf) {
+    const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+    if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder('utf-16le').decode(bytes);
+    if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(bytes);
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (e) { /* не UTF-8 — пробуем однобайтовые кодировки */ }
+    const score = (s) => {
+      const m = s.match(/[А-Яа-яЁё]/g);
+      return m ? m.length : 0;
+    };
+    const s1251 = new TextDecoder('windows-1251').decode(bytes);
+    const s866 = new TextDecoder('ibm866').decode(bytes);
+    return score(s866) > score(s1251) * 1.2 ? s866 : s1251;
+  }
+
+  function detectCsvDelimiter(text) {
+    const line = (text.split(/\r?\n/).find(l => l.trim()) || '');
+    const cand = [';', '\t', ','];
+    let best = ';', n = -1;
+    for (const c of cand) {
+      const k = line.split(c).length - 1;
+      if (k > n) { n = k; best = c; }
+    }
+    return n <= 0 ? ';' : best;
+  }
+
+  function tableCellText(v) {
+    if (v === null || v === undefined) return '';
+    if (v instanceof Date) return v.toLocaleDateString('ru-RU');
+    return String(v);
+  }
+
+  // Отрисовка листа таблицы (с ограничением числа строк для отзывчивости)
+  function showXlsSheet(name) {
+    const wb = viewerState.xls && viewerState.xls.workbook;
+    if (!wb) return;
+    const ws = wb.Sheets[name];
+    if (!ws) {
+      xlsStage.innerHTML = '<div class="fs-empty">Лист не найден</div>';
+      return;
+    }
+    const allRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+    let cols = 0;
+    for (const r of allRows) if (r.length > cols) cols = r.length;
+    let nonEmpty = 0;
+    for (const r of allRows) {
+      for (let c = 0; c < r.length; c++) {
+        if (String(tableCellText(r[c])).trim() !== '') { nonEmpty++; break; }
+      }
+    }
+    viewerState.xls.sheetName = name;
+    viewerState.xls.rows = allRows;
+    viewerState.xls.cols = cols;
+    viewerState.xls.nonEmpty = nonEmpty;
+
+    const MAX_ROWS = 1500;
+    const MAX_COLS = 80;
+    const shownRows = Math.min(allRows.length, MAX_ROWS);
+    const shownCols = Math.min(cols, MAX_COLS);
+    const html = ['<table class="xls-table">'];
+    for (let r = 0; r < shownRows; r++) {
+      const row = allRows[r] || [];
+      html.push('<tr>');
+      for (let c = 0; c < shownCols; c++) {
+        const txt = fsEsc(tableCellText(row[c]));
+        html.push(`<td>${txt}</td>`);
+      }
+      html.push('</tr>');
+    }
+    html.push('</table>');
+    if (allRows.length > shownRows || cols > shownCols) {
+      html.push(`<div class="xls-more">Показаны первые ${shownRows} из ${allRows.length} строк`
+        + (cols > shownCols ? ` и первые ${shownCols} из ${cols} столбцов` : '')
+        + '. Полная таблица сохраняется кнопкой «Сохранить таблицу».</div>');
+    }
+    xlsStage.innerHTML = html.join('');
+    xlsStatus.textContent = `Лист «${name}»: строк ${nonEmpty} · столбцов ${cols}`;
+    if (xlsStats.style.display !== 'none') renderXlsStats();
+  }
+
+  function renderXlsStats() {
+    const x = viewerState.xls;
+    if (!x) return;
+    const info = x.info || {};
+    xlsStats.innerHTML = ''
+      + `<span>Файл: <b>${fsEsc(x.node.name)}</b></span>`
+      + `<span>Лист: <b>${fsEsc(x.sheetName || '—')}</b></span>`
+      + `<span>Строк: <b>${x.nonEmpty ?? 0}</b>${x.rows && x.rows.length !== x.nonEmpty ? ` (всего строк в листе: ${x.rows.length})` : ''}</span>`
+      + `<span>Столбцов: <b>${x.cols ?? 0}</b></span>`
+      + `<span>Листов в файле: <b>${x.sheetNames ? x.sheetNames.length : 0}</b></span>`
+      + (info.encoding ? `<span>Кодировка: <b>${fsEsc(info.encoding)}</b></span>` : '')
+      + `<span>Размер: <b>${fsEsc(formatBytes(x.node.size))}</b></span>`;
+    xlsStats.style.display = '';
+  }
+
+  async function openViewerTable(node) {
+    if (!window.XLSX) {
+      alert('Библиотека таблиц ещё загружается, подождите 2-3 секунды и попробуйте снова.');
+      return;
+    }
+    xlsPanel.style.display = '';
+    pdfPanel.style.display = 'none';
+    xlsFileName.textContent = node.name;
+    xlsFileMeta.textContent = formatBytes(node.size);
+    xlsStage.innerHTML = '<div class="fs-empty">Чтение таблицы…</div>';
+    xlsStatus.textContent = 'Чтение таблицы…';
+    xlsStats.style.display = 'none';
+    xlsStats.innerHTML = '';
+    xlsSheetSelect.innerHTML = '';
+
+    let buf;
+    try {
+      buf = await getFsFileBuffer(node);
+    } catch (err) {
+      xlsStage.innerHTML = `<div class="fs-empty">Не удалось прочитать файл: ${fsEsc((err && err.message) || err)}</div>`;
+      xlsStatus.textContent = 'Ошибка чтения файла.';
+      return;
+    }
+
+    let workbook;
+    const info = {};
+    try {
+      if (node.ext === 'csv') {
+        const text = decodeTableText(buf);
+        info.encoding = 'CSV → кириллица';
+        workbook = XLSX.read(text, { type: 'string', FS: detectCsvDelimiter(text), raw: true });
+      } else {
+        // xls/xlsx: BIFF8 строки в Unicode; для старых BIFF5 codepage 866 (кириллица)
+        workbook = XLSX.read(new Uint8Array(buf), { type: 'array', codepage: 866, cellDates: true });
+        info.encoding = 'Excel (кириллица)';
+      }
+    } catch (err) {
+      xlsStage.innerHTML = `<div class="fs-empty">Не удалось разобрать таблицу: ${fsEsc((err && err.message) || err)}</div>`;
+      xlsStatus.textContent = 'Ошибка разбора таблицы.';
+      return;
+    }
+
+    const sheetNames = workbook.SheetNames || [];
+    if (!sheetNames.length) {
+      xlsStage.innerHTML = '<div class="fs-empty">В файле нет листов</div>';
+      xlsStatus.textContent = 'Таблица пуста.';
+      return;
+    }
+    viewerState.xls = { node, workbook, sheetNames, sheetName: sheetNames[0], rows: [], cols: 0, nonEmpty: 0, info };
+    xlsSheetSelect.innerHTML = sheetNames.map((n, i) =>
+      `<option value="${fsEsc(n)}"${i === 0 ? ' selected' : ''}>${fsEsc(n)}</option>`).join('');
+    xlsSheetSelect.style.display = sheetNames.length > 1 ? '' : 'none';
+    const label = document.querySelector('label[for="xlsSheetSelect"]');
+    if (label) label.style.display = sheetNames.length > 1 ? '' : 'none';
+    showXlsSheet(sheetNames[0]);
+  }
+
+  xlsSheetSelect.addEventListener('change', () => {
+    showXlsSheet(xlsSheetSelect.value);
+  });
+
+  xlsStatsBtn.addEventListener('click', () => {
+    if (!viewerState.xls) return;
+    if (xlsStats.style.display === 'none') renderXlsStats();
+    else xlsStats.style.display = 'none';
+  });
+
+  // Сохранение таблицы на компьютер в CSV: кириллица в UTF-8 с BOM и
+  // разделителем «;» — Excel открывает без «кракозябр» и без мастера импорта.
+  xlsSaveBtn.addEventListener('click', () => {
+    const x = viewerState.xls;
+    if (!x || !x.workbook) {
+      alert('Сначала откройте таблицу.');
+      return;
+    }
+    try {
+      const ws = x.workbook.Sheets[x.sheetName];
+      const csv = XLSX.utils.sheet_to_csv(ws, { FS: ';', blankrows: false });
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+      const base = x.node.name.replace(/\.[^.]+$/, '');
+      const sheetSuffix = (x.sheetNames && x.sheetNames.length > 1) ? '_' + x.sheetName : '';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = base + sheetSuffix + '.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      xlsStatus.textContent = `Таблица сохранена: ${base}${sheetSuffix}.csv (CSV, кириллица UTF-8 с BOM, разделитель «;»)`;
+    } catch (err) {
+      console.error(err);
+      xlsStatus.textContent = 'Ошибка сохранения таблицы: ' + ((err && err.message) || err);
+    }
+  });
 
   // Рендер заметки на canvas (используется и в просмотре, и при экспорте)
   function drawNoteOnCanvas(ctx, canvas, note) {
@@ -6566,16 +7134,28 @@
     lines.forEach((line, i) => ctx.fillText(line, pad + 10, y + 8 + i * lineH));
   }
 
-  // Открытие PDF в просмотрщике: оптимизация (индексация текста) + показ страницы
+  // Открытие PDF в просмотрщике: страница показывается сразу, а текст для
+  // поиска индексируется в фоне порциями (не блокируя интерфейс). Раньше
+  // до показа первой страницы перебирались ВСЕ страницы через pdf.js —
+  // на больших PDF это минуты ожидания.
   async function openViewerPdf(node) {
     pdfPanel.style.display = '';
+    xlsPanel.style.display = 'none';
     pdfFileName.textContent = node.name;
     pdfFileMeta.textContent = formatBytes(node.size);
     pdfStage.innerHTML = '';
     pdfSearchResults.classList.remove('open');
     pdfSearchResults.innerHTML = '';
     pdfSearchInput.value = '';
-    pdfStatus.textContent = 'Оптимизация PDF: индексация текста…';
+    pdfStatus.textContent = 'Открытие PDF…';
+
+    // Прерываем фоновую индексацию предыдущего документа
+    viewerState.indexToken = (viewerState.indexToken || 0) + 1;
+    viewerState.indexState = null;
+    if (viewerState.openPdf && viewerState.openPdf !== node) {
+      // Освобождаем буфер предыдущего файла (его можно прочитать заново)
+      viewerState.openPdf.buffer = null;
+    }
 
     if (viewerState.pdfDoc) {
       try { await viewerState.pdfDoc.destroy(); } catch (e) { /* уже закрыт */ }
@@ -6599,33 +7179,79 @@
     setEditMode('none');
     hideTextEditPop();
 
-    const started = performance.now();
-    const buf = node.buffer;
+    let buf;
+    try {
+      buf = await getFsFileBuffer(node);
+    } catch (err) {
+      pdfStatus.textContent = 'Не удалось прочитать файл: ' + ((err && err.message) || err);
+      return;
+    }
     const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)), ...PDF_OPEN_OPTIONS }).promise;
     viewerState.pdfDoc = doc;
     viewerState.pageCount = doc.numPages;
     viewerState.pageOrder = Array.from({ length: doc.numPages }, (_, i) => i + 1);
 
-    // Индексация текста всех страниц — по нему работает быстрый поиск
-    let textBytes = 0;
-    for (let p = 1; p <= doc.numPages; p++) {
-      try {
-        const page = await doc.getPage(p);
-        const tc = await page.getTextContent(TEXT_OPTS);
-        const text = tc.items.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
-        textBytes += text.length;
-        viewerState.searchIndex.push({ page: p, text });
-        page.cleanup();
-      } catch (e) {
-        viewerState.searchIndex.push({ page: p, text: '' });
-      }
-      if (p % 20 === 0) pdfStatus.textContent = `Оптимизация PDF: индексация текста… ${p} / ${doc.numPages}`;
-    }
-    const ms = performance.now() - started;
-    const textLabel = textBytes < 1024 ? textBytes + ' Б' : (textBytes / 1024).toFixed(0) + ' КБ';
-    pdfStatus.textContent = `Оптимизировано: ${doc.numPages} стр. · текст проиндексирован за ${(ms / 1000).toFixed(2)} с · ${textLabel}`;
-
+    // Сразу показываем первую страницу — без ожидания индексации
     await renderPdfPage(0);
+    pdfStatus.textContent = `Открыто: ${doc.numPages} стр. · индексация текста в фоне…`;
+
+    // Индексация текста всех страниц — по нему работает быстрый поиск
+    startViewerTextIndex(doc, buf, viewerState.indexToken);
+  }
+
+  // Фоновая индексация текста страниц для поиска. Порциями по несколько
+  // страниц с уступанием главного потока — интерфейс и рендер не стоят.
+  // Текст читается своим быстрым сканером (быстрее pdf.js в разы);
+  // если сканер документ не открыл — через pdf.js.
+  async function startViewerTextIndex(doc, buf, token) {
+    const total = doc.numPages;
+    const state = { done: 0, total, running: true, token, textBytes: 0, started: performance.now() };
+    viewerState.indexState = state;
+    const push = (page, text) => {
+      viewerState.searchIndex.push({ page, text });
+      state.textBytes += text.length;
+      state.done++;
+    };
+    const cancelled = () => viewerState.indexToken !== token || viewerState.pdfDoc !== doc;
+
+    // Открываем документ своим сканером (не блокирует: много async-шагов)
+    let fastDoc = null;
+    try {
+      const fd = new FastPdfDoc(new Uint8Array(buf));
+      await fd.init();
+      if (fd.pages && fd.pages.length === total) fastDoc = fd;
+    } catch (e) { fastDoc = null; }
+
+    for (let i = 0; i < total; i++) {
+      if (cancelled()) return;
+      let text = '';
+      try {
+        if (fastDoc) {
+          const info = await fastDoc.getPageItems(i);
+          const parts = [];
+          for (const it of info.items) if (it.str) parts.push(it.str);
+          text = parts.join(' ').replace(/\s+/g, ' ').trim();
+        } else {
+          const page = await doc.getPage(i + 1);
+          const tc = await page.getTextContent(TEXT_OPTS);
+          text = tc.items.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+          page.cleanup();
+        }
+      } catch (e) { text = ''; }
+      push(i + 1, text);
+      if (state.done % 8 === 0) {
+        if (cancelled()) return;
+        pdfStatus.textContent = `Открыто: ${total} стр. · индексация текста ${state.done} / ${total}…`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+    state.running = false;
+    if (cancelled()) return;
+    const ms = performance.now() - state.started;
+    const textLabel = state.textBytes < 1024 ? state.textBytes + ' Б' : (state.textBytes / 1024).toFixed(0) + ' КБ';
+    pdfStatus.textContent = `Открыто: ${total} стр. · поиск по тексту готов (${(ms / 1000).toFixed(1)} с · ${textLabel})`;
+    // Если в поле поиска уже что-то введено — обновляем результаты по полному индексу
+    if (pdfSearchInput.value.trim().length >= 2) doPdfSearch();
   }
 
   // Список видимых (не удалённых) страниц
@@ -7073,14 +7699,19 @@
       }
     }
     viewerState.searchHits = hits;
+    const idxState = viewerState.indexState;
+    const indexing = !!(idxState && idxState.running);
+    const indexNote = indexing
+      ? `<div class="fs-empty">Индексация текста ещё идёт (${idxState.done} / ${idxState.total}) — результаты неполные, обновятся автоматически…</div>`
+      : '';
     if (!hits.length) {
-      pdfSearchResults.innerHTML = '<div class="fs-empty">Ничего не найдено</div>';
+      pdfSearchResults.innerHTML = indexNote || '<div class="fs-empty">Ничего не найдено</div>';
       pdfSearchResults.classList.add('open');
       return;
     }
     pdfSearchResults.innerHTML = hits.map((h, i) =>
       `<div class="pdf-search-hit" data-hit="${i}"><span class="hit-page">стр. ${h.page}</span>`
-      + `<span class="hit-text">${fsEsc(h.snippet)}</span></div>`).join('');
+      + `<span class="hit-text">${fsEsc(h.snippet)}</span></div>`).join('') + indexNote;
     pdfSearchResults.classList.add('open');
   }
 
@@ -7464,7 +8095,7 @@
                 pageTextEdits: viewerState.pageTextEdits
               }
             : null;
-          const pdfBytes = await optimizePdfBufferToPdf(f.buffer, edits);
+          const pdfBytes = await optimizePdfBufferToPdf(await getFsFileBuffer(f), edits);
           if (singlePdf) {
             const blob = new Blob([pdfBytes], { type: 'application/pdf' });
             const a = document.createElement('a');
@@ -7477,7 +8108,7 @@
             zip.file(f.path.replace(/\.pdf$/i, '') + '.pdf', pdfBytes);
           }
         } else if (zip) {
-          zip.file(f.path, f.buffer);
+          zip.file(f.path, await getFsFileBuffer(f));
         }
       }
       if (zip) {
@@ -7507,7 +8138,8 @@
 
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 
-    const validFiles = files.filter(f => ['zip', 'rar', 'pdf'].includes(f.name.split('.').pop().toLowerCase()));
+    const allowedExts = appMode === 'viewer' ? ['zip', 'rar', 'pdf', 'xlsx', 'xls', 'csv'] : ['zip', 'rar', 'pdf'];
+    const validFiles = files.filter(f => allowedExts.includes(f.name.split('.').pop().toLowerCase()));
     if (validFiles.length === 0) {
       alert('Пожалуйста, выберите архивы формата .ZIP / .RAR или PDF-файлы');
       return;
