@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Сверка архива: PDF и Реестр Excel</title>
-  <meta name="app-version" content="1.4" />
+  <meta name="app-version" content="1.5" />
   <script defer src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <!-- xlsx-js-style: форк SheetJS с поддержкой стилей ячеек (заливка, перенос текста) -->
@@ -1160,15 +1160,14 @@
 </head>
 <body>
 <div class="version-wrap">
-      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 1.4</button>
+      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 1.5</button>
       <div class="version-tip" id="versionTip" role="tooltip">
-        <div class="version-tip-title">Что нового в версии 1.4</div>
+        <div class="version-tip-title">Что нового в версии 1.5</div>
         <ul>
-          <li>Просмотр PDF: страницы листаются <b>стрелками клавиатуры</b> (← → ↑ ↓, PgUp/PgDn, Home/End) и <b>колесиком мыши</b>.</li>
-          <li>Добавлено <b>редактирование текста в PDF</b>: кликните по тексту в режиме «✎ Текст» — исходный текст закрывается и заменяется новым <b>с сохранением шрифта</b> (гарнитура, размер, начертание).</li>
-          <li>Добавлено <b>цветовое выделение фрагментов</b>: режим «🖍 Выделить», протяните мышью по странице; доступны 5 цветов.</li>
-          <li>Правки текста и выделения сохраняются в PDF (кнопка «⬇ Сохранить PDF») и в оптимизированный архив.</li>
-          <li>Кнопка <b>«↺ Сброс»</b> убирает выделения и правки текста на текущей странице.</li>
+          <li><b>Ускорена проверка больших архивов.</b> Убрана предварительная «оптимизация» (пре-пасс по тексту всех страниц): раньше каждая страница читалась дважды, теперь — один раз, во время анализа.</li>
+          <li>Тип листа определяется <b>сначала по тексту</b>; декодирование изображений страницы (самая дорогая операция) выполняется только там, где по тексту тип не определяется.</li>
+          <li><b>ZIP читается потоково</b>: в памяти только центральный каталог, файлы распаковываются по одному (раньше весь архив 1–2 ГБ загружался в память — на 8 ГБ ОЗУ это уход в своп).</li>
+          <li>Меньше копий буфера PDF в памяти при одном потоке.</li>
         </ul>
       </div>
     </div>
@@ -1609,7 +1608,7 @@
         <h4>8. Индикатор прогресса и время проверки</h4>
         <ul>
           <li><b>Проверка приложенных тиражей ЕПД</b> — общий прогресс обработки всех загруженных архивов; под полосой видно текущий файл и число обработанных страниц.</li>
-          <li>Перед анализом каждый PDF проходит этап <b>оптимизации</b>: текст страниц читается и индексируется один раз, после чего анализ берёт его из кэша. В консоли видны строки «Оптимизация …» с временем, объёмом текста и числом потоков.</li>
+          <li>Перед анализом каждый PDF проходит этап <b>подготовки без предварительного чтения</b>: страницы заранее не читаются, текст каждой страницы читается ровно один раз во время анализа. Тип листа определяется сначала по тексту (быстро); декодирование изображений страницы выполняется только для листов, где по тексту тип не определяется. ZIP-архив читается <b>потоково</b> (в памяти только центральный каталог, файлы распаковываются по одному). В консоли видны строки «Оптимизация …» и время проверки каждого архива.</li>
           <li>По завершении в консоль выводится <b>время проверки</b> каждого архива («Архив … проверен за N с») и общее время проверки всех архивов.</li>
         </ul>
       </section>
@@ -2706,53 +2705,21 @@
     return page.getTextContent(TEXT_OPTS);
   }
 
-  // ОПТИМИЗАЦИЯ ПЕРЕД АНАЛИЗОМ.
-  // Быстрый пре-пасс по документу: читает текст всех страниц в параллельных
-  // воркерах и кэширует его в объектах страниц. Анализ далее работает уже
-  // с готовым кэшем — без повторного чтения текста с каждой страницы.
+  // ОПТИМИЗАЦИЯ ПЕРЕД АНАЛИЗОМ — БЕЗ ПРЕДВАРИТЕЛЬНОГО ЧТЕНИЯ.
+  // Раньше здесь был пре-пасс: текст всех страниц читался заранее в
+  // параллельных воркерах и кэшировался. На больших архивах это давало
+  // обратный эффект: анализ всё равно открывает каждую страницу один раз,
+  // а пре-пасс добавлял чтение всех страниц (и лишние копии буфера PDF
+  // в памяти под каждый воркер). Для архива 1-2 ГБ это десятки минут
+  // и гигабайты памяти.
+  // Теперь оптимизация не читает страницы: документ уже открыт, анализ
+  // начинается сразу, и текст каждой страницы читается ровно один раз.
   // Возвращает { textBytes, pages, ms, workerDocs }.
   async function optimizePdfForAnalysis(mainPdf, numPages, workers, rawBuffer, hooks = {}) {
     const started = performance.now();
-    const ranges = [];
-    const per = Math.ceil(numPages / workers);
-    for (let s = 1; s <= numPages; s += per) {
-      ranges.push([s, Math.min(s + per - 1, numPages)]);
-    }
-    const workerDocs = [mainPdf];
-    let textBytes = 0;
-    let done = 0;
-    const batchSize = 32;
-
-    await Promise.all(ranges.map(async ([start, end], idx) => {
-      let pdf = mainPdf;
-      if (idx > 0) {
-        const data = new Uint8Array(rawBuffer.slice(0));
-        pdf = await pdfjsLib.getDocument({ data, ...PDF_OPEN_OPTIONS }).promise;
-        workerDocs[idx] = pdf;
-      }
-      for (let p = start; p <= end; p += batchSize) {
-        const last = Math.min(p + batchSize - 1, end);
-        const tasks = [];
-        for (let q = p; q <= last; q++) {
-          tasks.push(pdf.getPage(q).then(async page => {
-            try {
-              const tc = await page.getTextContent(TEXT_OPTS);
-              page.__epdTextContent = tc;
-              let len = 0;
-              for (const it of tc.items) len += (it.str ? it.str.length : 0);
-              textBytes += len;
-            } catch (e) { /* страница не прочиталась — анализ обработает её сам */ }
-            return q;
-          }).catch(() => q));
-        }
-        await Promise.all(tasks);
-        done += last - p + 1;
-        if (hooks.onProgress) hooks.onProgress(done, numPages);
-      }
-    }));
-
+    if (hooks.onProgress) hooks.onProgress(numPages, numPages);
     const ms = performance.now() - started;
-    return { textBytes, pages: numPages, ms, workerDocs };
+    return { textBytes: 0, pages: numPages, ms, workerDocs: [mainPdf], skippedRead: true };
   }
 
   async function analyzeEpdPageFast(page, mode = 'payment', collectAddresses = false, collectAmounts = false) {
@@ -2786,42 +2753,53 @@
       return { kind: gfx.qrCandidates.length > 0 ? 'qr' : 'none', debt: false, addresses, amounts };
     }
 
-    // Обычный режим: геометрия и текст читаются параллельно.
-    // Двух QR-кандидатов достаточно — страница уже «2 QR», остаток не читаем.
-    const [gfx, textContent] = await Promise.all([
-      readPageGraphics(page, 2),
-      getPageTextContent(page)
-    ]);
-
+    // Обычный режим: сначала читаем ТЕКСТ (быстро), и только если по тексту
+    // тип не определяется — читаем графику (getOperatorList).
+    // getOperatorList декодирует изображения страницы: на тяжёлых картинках
+    // (сканы/фоны высокого разрешения) это главный источник времени, поэтому
+    // для листов с платёжным блоком он не нужен — тип определяется по тексту.
+    const textContent = await getPageTextContent(page);
     const textStr = textContent.items.map(it => it.str).join(' ').trim();
-
-    if (textStr.length === 0 && gfx.allImagesCount === 0 && gfx.vectorOpsCount <= 2) {
-      return { kind: 'empty', debt: false, addresses: [], amounts: null };
-    }
+    const hasPaymentBlock = PAYMENT_BLOCK_RE.test(textStr);
 
     // Строки нужны для долга (слово «задолженность»), для адресов (метка «АДРЕС»)
     // и для сумм (строка «Итого к оплате»). В режиме 'bare' долг не ищем.
     const needLines = (!isBare && /задолженност/i.test(textStr)) ||
       (collectAddresses && /АДРЕС/i.test(textStr)) ||
       collectAmounts;
+
+    if (hasPaymentBlock) {
+      const textInfo = needLines
+        ? analyzePageText(textContent, collectAddresses, collectAmounts, getPageVpTransform(page))
+        : null;
+      const addresses = textInfo ? textInfo.addresses : [];
+      const amounts = textInfo ? textInfo.amounts : null;
+      const debt = isBare ? false : (textInfo ? textInfo.debt : false);
+      // Объединённый лист: в тексте есть «Сумма задолженности» и «с учетом задолженности»
+      const hasTwoQrText = TWO_QR_TEXT_RE.test(textStr) && /с\s+учетом\s+задолженности/i.test(textStr);
+      return hasTwoQrText
+        ? { kind: 'qr2', debt: false, addresses, amounts }
+        : { kind: 'qr1', debt, addresses, amounts };
+    }
+
+    // Платёжного блока в тексте нет (или текста нет вовсе) — смотрим графику:
+    // так определяются пустые листы и листы без QR-кода.
+    const gfx = await readPageGraphics(page, 2);
+
+    if (textStr.length === 0 && gfx.allImagesCount === 0 && gfx.vectorOpsCount <= 2) {
+      return { kind: 'empty', debt: false, addresses: [], amounts: null };
+    }
+
     const textInfo = needLines
       ? analyzePageText(textContent, collectAddresses, collectAmounts, getPageVpTransform(page))
       : null;
     const addresses = textInfo ? textInfo.addresses : [];
     const amounts = textInfo ? textInfo.amounts : null;
     const debt = isBare ? false : (textInfo ? textInfo.debt : false);
-    const hasPaymentBlock = PAYMENT_BLOCK_RE.test(textStr);
     const qrCandidates = gfx.qrCandidates;
 
     if (qrCandidates.length === 1) return { kind: 'qr1', debt, addresses, amounts };
     if (qrCandidates.length >= 2) return { kind: 'qr2', debt: false, addresses, amounts };
-
-    if (hasPaymentBlock) {
-      const hasTwoQrText = TWO_QR_TEXT_RE.test(textStr) && /с\s+учетом\s+задолженности/i.test(textStr);
-      return hasTwoQrText
-        ? { kind: 'qr2', debt: false, addresses, amounts }
-        : { kind: 'qr1', debt, addresses, amounts };
-    }
 
     return { kind: 'qr0', debt: false, addresses, amounts };
   }
@@ -3084,6 +3062,135 @@
     return result;
   }
 
+  // ================== ПОТОКОВОЕ ЧТЕНИЕ ZIP ==================
+  // JSZip.loadAsync(file) читает весь архив в память (ArrayBuffer): для
+  // архива 1-2 ГБ это гигабайты ОЗУ и уход в своп на машинах с 8 ГБ.
+  // Здесь ZIP разбирается по центральному каталогу через File.slice():
+  // в памяти только сам каталог (десятки КБ) и один распакованный файл
+  // за раз. Распаковка — через DecompressionStream('deflate-raw').
+  async function readBlobBytes(blob, start, end) {
+    return new Uint8Array(await blob.slice(start, end).arrayBuffer());
+  }
+
+  function decodeZipName(bytes, utf8Flag) {
+    if (utf8Flag) return new TextDecoder('utf-8').decode(bytes);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch (e) { return new TextDecoder('cp866').decode(bytes); }
+  }
+
+  // Возвращает массив { name, size, load() } — по одному на файл архива.
+  // Бросает исключение, если ZIP не удалось разобрать (тогда — запасной путь через JSZip).
+  async function openZipArchive(file) {
+    const size = file.size;
+    if (size < 22) throw new Error('ZIP слишком мал');
+
+    // 1. Ищем End of Central Directory в конце файла (максимум 64 КБ комментария)
+    const tailLen = Math.min(size, 65557);
+    const tailStart = size - tailLen;
+    const tail = await readBlobBytes(file, tailStart, size);
+    let eocd = -1;
+    for (let i = tail.length - 22; i >= 0; i--) {
+      if (tail[i] === 0x50 && tail[i + 1] === 0x4b && tail[i + 2] === 0x05 && tail[i + 3] === 0x06) {
+        eocd = i;
+        break;
+      }
+    }
+    if (eocd < 0) throw new Error('ZIP: не найден центральный каталог');
+    const dv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+    let cdCount = dv.getUint16(eocd + 10, true);
+    let cdSize = dv.getUint32(eocd + 12, true);
+    let cdOffset = dv.getUint32(eocd + 16, true);
+
+    // 2. ZIP64: если значения-заглушки — читаем ZIP64 EOCD
+    if (cdCount === 0xFFFF || cdSize === 0xFFFFFFFF || cdOffset === 0xFFFFFFFF) {
+      let loc = -1;
+      for (let i = eocd - 20; i >= 0; i--) {
+        if (tail[i] === 0x50 && tail[i + 1] === 0x4b && tail[i + 2] === 0x06 && tail[i + 3] === 0x07) {
+          loc = i;
+          break;
+        }
+      }
+      if (loc < 0) throw new Error('ZIP64: не найден указатель');
+      const locDv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+      const z64Offset = Number(locDv.getBigUint64(loc + 8, true));
+      const z64 = await readBlobBytes(file, z64Offset, z64Offset + 56);
+      const z64Dv = new DataView(z64.buffer, z64.byteOffset, z64.byteLength);
+      cdCount = Number(z64Dv.getBigUint64(32, true));
+      cdSize = Number(z64Dv.getBigUint64(40, true));
+      cdOffset = Number(z64Dv.getBigUint64(48, true));
+    }
+
+    // 3. Читаем центральный каталог целиком (он небольшой)
+    const cd = await readBlobBytes(file, cdOffset, cdOffset + cdSize);
+    const cdDv = new DataView(cd.buffer, cd.byteOffset, cd.byteLength);
+    const entries = [];
+    let p = 0;
+    for (let i = 0; i < cdCount && p + 46 <= cd.length; i++) {
+      if (cdDv.getUint32(p, true) !== 0x02014b50) break; // сигнатура записи каталога
+      const flags = cdDv.getUint16(p + 8, true);
+      const method = cdDv.getUint16(p + 10, true);
+      let compSize = cdDv.getUint32(p + 20, true);
+      let uncompSize = cdDv.getUint32(p + 24, true);
+      const nameLen = cdDv.getUint16(p + 28, true);
+      const extraLen = cdDv.getUint16(p + 30, true);
+      const commentLen = cdDv.getUint16(p + 32, true);
+      let localOffset = cdDv.getUint32(p + 42, true);
+      const nameBytes = cd.subarray(p + 46, p + 46 + nameLen);
+      const name = decodeZipName(nameBytes, (flags & 0x800) !== 0);
+      // ZIP64 extra: если размеры/смещение — заглушки
+      if (compSize === 0xFFFFFFFF || uncompSize === 0xFFFFFFFF || localOffset === 0xFFFFFFFF) {
+        let ep = p + 46 + nameLen;
+        const extraEnd = ep + extraLen;
+        while (ep + 4 <= extraEnd) {
+          const id = cdDv.getUint16(ep, true);
+          const len = cdDv.getUint16(ep + 2, true);
+          if (id === 0x0001) {
+            let q = ep + 4;
+            if (uncompSize === 0xFFFFFFFF && q + 8 <= ep + 4 + len) { uncompSize = Number(cdDv.getBigUint64(q, true)); q += 8; }
+            if (compSize === 0xFFFFFFFF && q + 8 <= ep + 4 + len) { compSize = Number(cdDv.getBigUint64(q, true)); q += 8; }
+            if (localOffset === 0xFFFFFFFF && q + 8 <= ep + 4 + len) { localOffset = Number(cdDv.getBigUint64(q, true)); q += 8; }
+            break;
+          }
+          ep += 4 + len;
+        }
+      }
+      entries.push({ name, method, compSize, uncompSize, localOffset });
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    if (!entries.length) throw new Error('ZIP: пустой центральный каталог');
+
+    // 4. Ленивая распаковка: смещение данных ищется по локальному заголовку
+    const canStream = typeof DecompressionStream !== 'undefined';
+    const readEntry = async (e) => {
+      const lh = await readBlobBytes(file, e.localOffset, e.localOffset + 30);
+      const lhDv = new DataView(lh.buffer, lh.byteOffset, lh.byteLength);
+      if (lhDv.getUint32(0, true) !== 0x04034b50) throw new Error('ZIP: неверный локальный заголовок');
+      const lNameLen = lhDv.getUint16(26, true);
+      const lExtraLen = lhDv.getUint16(28, true);
+      const dataStart = e.localOffset + 30 + lNameLen + lExtraLen;
+      const raw = await readBlobBytes(file, dataStart, dataStart + e.compSize);
+      if (e.method === 0) return raw.buffer;
+      if (e.method === 8) {
+        if (canStream) {
+          const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+          return await new Response(stream).arrayBuffer();
+        }
+        // запасной путь без DecompressionStream — через JSZip
+        const zip = await JSZip.loadAsync(file);
+        const ent = zip.file(e.name);
+        if (!ent) throw new Error('ZIP: файл не найден в архиве');
+        return await ent.async('arraybuffer');
+      }
+      throw new Error('ZIP: неподдерживаемый метод сжатия ' + e.method);
+    };
+
+    return entries.map(e => ({
+      name: e.name,
+      size: e.uncompSize,
+      load: () => readEntry(e)
+    }));
+  }
+
   async function processSingleArchive(file, fileIndex = 0, totalFiles = 1, hooks = {}) {
     const ext = file.name.split('.').pop().toLowerCase();
     // Тумблер «Считать суммы»: читаем ли «Итого к оплате» с листов
@@ -3108,21 +3215,35 @@
       log(`PDF «${file.name}»: анализ без архива (реестр и выгрузка недоступны)...`);
       extractedFiles = [{ name: file.name, buffer: await file.arrayBuffer() }];
     } else if (ext === 'zip') {
-      log(`Распаковка ZIP: ${file.name}...`);
-      setProgress(0, `Распаковка ${file.name}…`);
-      const zip = await JSZip.loadAsync(file);
-      // Распаковываем только то, что анализируем: прочие файлы в архиве
-      // (сканы, тексты, служебные) не тратят время и память.
-      const allEntries = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
-      const entries = allEntries.filter(f => /\.(pdf|xlsx|xls|csv)$/i.test(f.name));
-      if (allEntries.length > entries.length) {
-        log(`  пропущено посторонних файлов: ${allEntries.length - entries.length}`);
+      log(`Чтение ZIP: ${file.name}...`);
+      setProgress(0, `Чтение ${file.name}…`);
+      // ПОТОКОВОЕ ЧТЕНИЕ: в память читается только центральный каталог,
+      // файлы распаковываются по одному через File.slice() — весь архив
+      // (1-2 ГБ) в память не загружается, свопа нет.
+      let entries = null;
+      try {
+        entries = await openZipArchive(file);
+        log(`  ZIP прочитан потоково: файлов ${entries.length} (без загрузки архива в память)`);
+      } catch (streamErr) {
+        // Запасной путь: если потоковый разбор не сработал — обычный JSZip
+        log(`  потоковое чтение ZIP не удалось (${streamErr.message}) — используется JSZip`, 'warn');
+        const zip = await JSZip.loadAsync(file);
+        const all = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
+        entries = all.map(ent => ({
+          name: ent.name,
+          size: ent._data ? ent._data.uncompressedSize : 0,
+          load: () => ent.async('arraybuffer')
+        }));
       }
-      const unpacked = await Promise.all(entries.map(async entry => ({
-        name: entry.name,
-        buffer: await entry.async('arraybuffer')
-      })));
-      extractedFiles = unpacked;
+      // Берём только то, что анализируем: прочие файлы в архиве (сканы,
+      // тексты, служебные) не тратят время и память.
+      const allEntries = entries;
+      const wanted = entries.filter(f => /\.(pdf|xlsx|xls|csv)$/i.test(f.name) && !f.name.startsWith('__MACOSX'));
+      if (allEntries.length > wanted.length) {
+        log(`  пропущено посторонних файлов: ${allEntries.length - wanted.length}`);
+      }
+      extractedFiles = wanted;
+      log(`  содержимое: файлов ${extractedFiles.length} — распаковка по одному, по мере проверки`);
     } else if (ext === 'rar') {
       log(`Распаковка RAR: ${file.name}...`);
       setProgress(0, `Распаковка ${file.name}…`);
@@ -3159,15 +3280,22 @@
       if (lowerName.endsWith('.pdf')) {
         pdfFilesCount++;
         log(`PDF «${item.name}» (архив «${file.name}»): открытие документа...`);
-        const rawBuffer = toArrayBuffer(item.buffer);
-        const mainData = new Uint8Array(rawBuffer.slice(0));
+        // Ленивая распаковка: файл извлекается из архива только сейчас
+        const itemBuffer = item.buffer != null ? item.buffer : await item.load();
+        const rawBuffer = toArrayBuffer(itemBuffer);
+        // Размер фиксируем до открытия: pdf.js может передать буфер в воркер
+        // с переносом (detach), и тогда byteLength станет 0.
+        const fileByteLength = rawBuffer.byteLength;
+        // Для одного воркера копия буфера не нужна (экономия памяти на больших PDF).
+        const workersEst = pdfWorkerCount(1000000, fileByteLength);
+        const mainData = workersEst === 1 ? new Uint8Array(rawBuffer) : new Uint8Array(rawBuffer.slice(0));
         const pdf = await pdfjsLib.getDocument({ data: mainData, ...PDF_OPEN_OPTIONS }).promise;
         const pages = pdf.numPages;
         // Адреса считаются только при включённом тумблере «Считать улицы и дома»
         const { streets, houses } = addrMode
           ? await countPdfStructure(pdf)
           : { streets: 0, houses: 0 };
-        const workers = pdfWorkerCount(pages, rawBuffer.byteLength);
+        const workers = pdfWorkerCount(pages, fileByteLength);
         log(`PDF «${item.name}» (архив «${file.name}»): страниц ${pages}`
           + (addrMode ? `, улиц ${streets}, домов ${houses}` : ', адреса не считаются')
           + `, потоков ${workers}`);
@@ -3193,19 +3321,17 @@
           }
         }
 
-        // ЭТАП 1. ОПТИМИЗАЦИЯ: быстрый пре-пасс по тексту всех страниц.
-        // Текст кэшируется в страницах — анализ далее не читает его повторно.
-        log(`  Оптимизация «${item.name}» (архив «${file.name}»): индексация текста ${pages} стр.…`);
+        // ЭТАП 1. ОПТИМИЗАЦИЯ БЕЗ ПРЕДВАРИТЕЛЬНОГО ЧТЕНИЯ.
+        // Страницы заранее не читаются: документ уже открыт, анализ начнётся
+        // сразу, и текст каждой страницы будет прочитан ровно один раз.
+        log(`  Оптимизация «${item.name}» (архив «${file.name}»): без предварительного чтения — анализ ${pages} стр. начнётся сразу (потоков ${workers})`);
         const optimized = await optimizePdfForAnalysis(pdf, pages, workers, rawBuffer, {
           onProgress: (doneOpt, totalOpt) => {
-            const overallOpt = ((fileIndex + (doneOpt / totalOpt) * 0.35) / totalFiles) * 100;
-            setProgress(overallOpt, `Оптимизация · ${item.name} — ${doneOpt} из ${totalOpt} стр.`);
-            if (doneOpt % 100 === 0 || doneOpt === totalOpt) {
-              log(`  Оптимизация «${item.name}»: ${doneOpt}/${totalOpt} стр.`);
-            }
+            const overallOpt = ((fileIndex + (doneOpt / totalOpt) * 0.1) / totalFiles) * 100;
+            setProgress(overallOpt, `Подготовка · ${item.name} — ${doneOpt} из ${totalOpt} стр.`);
           }
         });
-        log(`  Оптимизация «${item.name}»: готово за ${(optimized.ms / 1000).toFixed(2)} с · текст ${optimized.textBytes < 1024 ? optimized.textBytes + ' Б' : (optimized.textBytes / 1024).toFixed(0) + ' КБ'} · потоков ${workers}`, 'ok');
+        log(`  Оптимизация «${item.name}»: предварительное чтение пропущено (${optimized.ms < 1 ? '0.00' : (optimized.ms / 1000).toFixed(2)} с) — страницы читаются один раз при анализе`, 'ok');
 
         const startedAt = performance.now();
         const pagesInfo = await analyzePdfPages(pdf, pages, workers, rawBuffer, {
@@ -3364,7 +3490,8 @@
         }
       } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
         log(`Excel «${item.name}» (архив «${file.name}»): чтение реестра для сверки...`);
-        const workbook = XLSX.read(item.buffer, { type: 'array' });
+        const xlsBuffer = item.buffer != null ? item.buffer : await item.load();
+        const workbook = XLSX.read(xlsBuffer, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[firstSheetName];
         const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
