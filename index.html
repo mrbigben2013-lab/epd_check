@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Сверка архива: PDF и Реестр Excel</title>
-  <meta name="app-version" content="2.1" />
+  <meta name="app-version" content="2.2" />
   <script defer src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <!-- xlsx-js-style: форк SheetJS с поддержкой стилей ячеек (заливка, перенос текста) -->
@@ -972,7 +972,7 @@
     }
     .mode-tab.active .mt-badge { background: var(--primary); color: #fff; }
 
-    /* --- Режим «Оптимизация и просмотр» --- */
+    /* --- Режим «Просмотр файлов» --- */
     .viewer-panel { display: none; }
     .viewer-panel.active { display: block; }
     .viewer-empty {
@@ -1016,6 +1016,63 @@
       word-break: break-all;
       padding: 8px 14px 0;
     }
+    .fs-search {
+      display: flex;
+      gap: 6px;
+      padding: 8px 10px 2px;
+    }
+    .fs-search input[type="search"] {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: #fff;
+      font: inherit;
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .fs-search input[type="search"]:focus { outline: none; border-color: rgba(0, 113, 227, 0.55); box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.12); }
+    .fs-search button {
+      flex: 0 0 auto;
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: #fff;
+      font: inherit;
+      font-size: 12.5px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .fs-search button:hover { background: #f2f2f4; }
+    .fs-search button:disabled { opacity: .5; cursor: default; }
+    .fs-search-results {
+      display: none;
+      margin: 6px 10px 0;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fafafa;
+      font-size: 12px;
+      color: #334155;
+      max-height: 180px;
+      overflow: auto;
+    }
+    .fs-search-results.open { display: block; }
+    .fs-search-hit {
+      padding: 5px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+    }
+    .fs-search-hit:hover { background: #eaf3fc; }
+    .fs-search-hit .hit-file { flex: 0 0 auto; font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fs-search-hit .hit-page { flex: 0 0 auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .fs-search-hit .hit-text { flex: 1 1 auto; word-break: break-word; }
     .fs-tree { padding: 8px 8px 12px; max-height: 70vh; overflow: auto; }
     .fs-item {
       display: flex;
@@ -1596,15 +1653,20 @@
         Локально · данные нигде не хранятся
       </span>
       <div class="version-wrap">
-      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 2.1</button>
+      <button type="button" class="version-tag" id="versionTag" aria-describedby="versionTip">ver 2.2</button>
       <div class="version-tip" id="versionTip" role="tooltip">
-        <div class="version-tip-title">Что нового в версии 2.1</div>
+        <div class="version-tip-title">Что нового в версии 2.2</div>
+        <ul>
+          <li>Вкладка <b>«Просмотр файлов»</b> (бывшая «Оптимизация и просмотр») получила <b>поиск сразу по всем PDF-файлам архива</b>: введите слово в поле над деревом файлов — поиск пройдёт по всем PDF и покажет файл, страницу и фрагмент текста. Нажатие на результат открывает нужный файл на нужной странице. Поиск идёт в фоне, его можно остановить кнопкой <b>«Стоп»</b>.</li>
+          <li>В разделе <b>«Социальная информация»</b> картинку в блок можно добавить не только перетаскиванием, но и <b>нажатием на блок</b> — откроется выбор файла.</li>
+        </ul>
+        <div class="version-tip-title" style="margin-top:8px;">Версия 2.1</div>
         <ul>
           <li>Новый раздел <b>«Социальная информация»</b>: макет ЕПД с двумя блоками, рассчитан на печать <b>237×450 мм</b> (ширина×высота). Макет загружается автоматически с GitHub (или перетаскиванием файла). Картинки перетаскиваются прямо в верхний и нижний блок, растягиваются на блок; верхний блок переворачивается на 180°. Кнопка <b>«Сохранить макет»</b> скачивает результат в PNG.</li>
         </ul>
         <div class="version-tip-title" style="margin-top:8px;">Версия 2.0</div>
         <ul>
-          <li><b>«Оптимизация и просмотр» открывается мгновенно</b>: список файлов архива строится по центральному каталогу без распаковки, PDF читается и распаковывается только в момент открытия. Индексация текста для поиска идёт в фоне и больше не задерживает показ первой страницы.</li>
+          <li><b>«Просмотр файлов» открывается мгновенно</b>: список файлов архива строится по центральному каталогу без распаковки, PDF читается и распаковывается только в момент открытия. Индексация текста для поиска идёт в фоне и больше не задерживает показ первой страницы.</li>
           <li><b>Просмотр таблиц из архива</b> (XLSX / XLS / CSV): кириллица переводится в читаемый вид (UTF-8 / windows-1251 / cp866 определяются автоматически). Кнопки <b>«Показатели таблицы»</b> (строк, столбцов, листов, кодировка) и <b>«Сохранить таблицу»</b> (CSV в UTF-8 с BOM, разделитель «;» — Excel открывает без «кракозябр»). Переключение листов книги.</li>
           <li><b>Обновлён дизайн</b>: лаконичный стиль в духе Apple — полупрозрачная шапка, скруглённые карточки, мягкие тени, синие акценты.</li>
         </ul>
@@ -1669,7 +1731,7 @@
       <span class="mt-icon">🔍</span> Анализ документов
     </button>
     <button type="button" class="mode-tab" id="modeTabViewer" role="tab" aria-selected="false">
-      <span class="mt-icon">🗂</span> Оптимизация и просмотр <span class="mt-badge" id="viewerBadge" style="display:none;">0</span>
+      <span class="mt-icon">🗂</span> Просмотр файлов <span class="mt-badge" id="viewerBadge" style="display:none;">0</span>
     </button>
     <button type="button" class="mode-tab" id="modeTabSocial" role="tab" aria-selected="false">
       <span class="mt-icon">🧩</span> Социальная информация
@@ -1906,6 +1968,12 @@
           </div>
         </div>
         <div class="fs-path" id="fsPath">—</div>
+        <div class="fs-search">
+          <input type="search" id="fsSearchInput" placeholder="Поиск по тексту всех PDF в архиве…" title="Введите слово или фрагмент (от 2 символов) — поиск пройдёт по всем PDF-файлам в архиве" />
+          <button type="button" id="fsSearchBtn" title="Найти во всех PDF-файлах архива">Найти</button>
+          <button type="button" id="fsSearchStopBtn" style="display:none;" title="Остановить поиск">Стоп</button>
+        </div>
+        <div class="fs-search-results" id="fsSearchResults"></div>
         <div class="fs-tree" id="fsTree"></div>
       </div>
 
@@ -1990,12 +2058,12 @@
           </div>
           <div class="social-maket" id="socialMaket" style="display:none;">
             <img class="base" id="socialBaseImg" alt="Макет ЕПД" />
-            <div class="social-zone top" id="socialZoneTop" data-zone="top" title="Верхний блок — перетащите сюда изображение">
-              <span class="zone-hint">Верхний блок<small>перетащите изображение</small></span>
+            <div class="social-zone top" id="socialZoneTop" data-zone="top" title="Верхний блок — нажмите или перетащите сюда изображение">
+              <span class="zone-hint">Верхний блок<small>нажмите или перетащите изображение</small></span>
               <img class="zone-img" id="socialImgTop" alt="" />
             </div>
-            <div class="social-zone bottom" id="socialZoneBottom" data-zone="bottom" title="Нижний блок — перетащите сюда изображение">
-              <span class="zone-hint">Нижний блок<small>перетащите изображение</small></span>
+            <div class="social-zone bottom" id="socialZoneBottom" data-zone="bottom" title="Нижний блок — нажмите или перетащите сюда изображение">
+              <span class="zone-hint">Нижний блок<small>нажмите или перетащите изображение</small></span>
               <img class="zone-img" id="socialImgBottom" alt="" />
             </div>
           </div>
@@ -2026,6 +2094,8 @@
       </div>
     </div>
     <input type="file" id="socialFileInputMaket" accept="image/*" hidden />
+    <input type="file" id="socialFileInputTop" accept="image/*" hidden />
+    <input type="file" id="socialFileInputBottom" accept="image/*" hidden />
   </div>
 </div>
 
@@ -2056,7 +2126,7 @@
       <section class="help-sec">
         <h4>1. Назначение</h4>
         <p>Система проверяет выгрузки платёжных документов (ЕПД) в архивах <b>.ZIP</b> и <b>.RAR</b>, а также отдельные <b>PDF-файлы</b> без архива: считает страницы по категориям, определяет улицы и дома, сравнивает количество ЕПД с реестром Excel. Всё выполняется локально в браузере — файлы никуда не отправляются.</p>
-        <p>У системы два режима работы, они переключаются вкладками над зоной загрузки: <b>«Анализ документов»</b> (проверка по параметрам, см. п. 2–10) и <b>«Оптимизация и просмотр»</b> (содержимое архива и просмотр PDF, см. п. 11).</p>
+        <p>У системы два режима работы, они переключаются вкладками над зоной загрузки: <b>«Анализ документов»</b> (проверка по параметрам, см. п. 2–10) и <b>«Просмотр файлов»</b> (содержимое архива и просмотр PDF, см. п. 11).</p>
       </section>
 
       <section class="help-sec">
@@ -2181,11 +2251,12 @@
       </section>
 
       <section class="help-sec">
-        <h4>11. Режим «Оптимизация и просмотр»</h4>
-        <p>Вкладка <b>«Оптимизация и просмотр»</b> показывает содержимое загруженных архивов и PDF-файлов. Файлы при этом <b>не анализируются</b> по параметрам — открывается файловый менеджер.</p>
-        <p><b>Переключение режимов.</b> Файлы загружаются один раз. Переключение между вкладками не требует повторной загрузки: «Анализ документов» запускает проверку по параметрам, «Оптимизация и просмотр» — открывает содержимое. Повторно выбирать файлы нужно только если вы хотите заменить набор файлов.</p>
+        <h4>11. Режим «Просмотр файлов»</h4>
+        <p>Вкладка <b>«Просмотр файлов»</b> показывает содержимое загруженных архивов и PDF-файлов. Файлы при этом <b>не анализируются</b> по параметрам — открывается файловый менеджер.</p>
+        <p><b>Переключение режимов.</b> Файлы загружаются один раз. Переключение между вкладками не требует повторной загрузки: «Анализ документов» запускает проверку по параметрам, «Просмотр файлов» — открывает содержимое. Повторно выбирать файлы нужно только если вы хотите заменить набор файлов.</p>
         <p><b>Содержимое архива.</b> Архив показывается как папки на компьютере: папки можно открывать (кнопка <b>«↑ Вверх»</b> возвращает на уровень выше), внутри — файлы с размером. Нажмите на PDF-файл, чтобы открыть его в просмотрщике; файлы других типов показываются без предпросмотра.</p>
         <p><b>Оптимизация PDF.</b> При открытии PDF текст всех страниц индексируется один раз — за счёт этого поиск по содержимому работает мгновенно. Опции открытия отключают загрузку шрифтов и лишних данных, поэтому документ открывается быстрее. В строке состояния внизу просмотрщика указано время индексации и объём проиндексированного текста.</p>
+        <p><b>Поиск сразу по всем PDF-файлам архива.</b> Над деревом файлов есть поле <b>«Поиск по тексту всех PDF в архиве…»</b>. Введите слово или фрагмент (от 2 символов) и нажмите <b>«Найти»</b> (или Enter) — поиск последовательно пройдёт по всем PDF из архива, включая вложенные папки, и покажет список совпадений: имя файла, номер страницы и фрагмент текста. Нажатие на результат открывает нужный PDF и переходит на нужную страницу. Во время поиска показывается прогресс (файл и число проверенных страниц), поиск можно прервать кнопкой <b>«Стоп»</b>. Если совпадений больше 300, показываются первые 300 — уточните запрос.</p>
         <p><b>Просмотр и поиск.</b> Страницы листаются кнопками <b>‹</b> и <b>›</b>, <b>стрелками клавиатуры</b> (← → ↑ ↓), клавишами <b>PgUp</b> / <b>PgDn</b>, <b>Home</b> / <b>End</b> (первая/последняя страница), а также <b>колесиком мыши</b> над областью страницы. Клавиши работают, когда фокус не находится в поле поиска. В поле поиска вводится слово или фрагмент; результаты показываются списком с номером страницы и фрагментом текста — нажмите на результат, чтобы перейти к странице.</p>
         <p><b>Редактирование.</b> Для выбранной (открытой) страницы доступны:</p>
         <ul>
@@ -2202,6 +2273,10 @@
         <p>Кнопка <b>«⬇ Сохранить PDF»</b> сохраняет текущий документ с учётом поворотов, удалений и заметок: страницы перерисовываются в изображения JPEG (умеренное качество) и собираются в новый компактный PDF.</p>
         <p>Кнопка <b>«⬇ Сохранить архив»</b> сохраняет <b>весь загруженный набор</b> одним файлом <code>optimized_archive.zip</code>: все PDF перепаковываются в оптимизированные версии (с учётом правок открытого документа), остальные файлы (реестры и прочее) кладутся в архив без изменений. Если загружен один PDF-файл, сохраняется один оптимизированный PDF.</p>
         <p>Оптимизация выполняется локально в браузере и не заменяет исходные файлы — они остаются на вашем компьютере.</p>
+        <h4>12. Режим «Социальная информация»</h4>
+        <p>Вкладка <b>«Социальная информация»</b> показывает макет ЕПД с размерами (рассчитан на печать <b>237×450 мм</b>, ширина×высота) и двумя блоками — верхним и нижним. Макет загружается автоматически с GitHub при открытии вкладки; свой файл макета можно перетащить на поле макета или выбрать кнопкой <b>«Выбрать файл»</b>.</p>
+        <p><b>Картинки в блоки.</b> Изображение в верхний или нижний блок добавляется двумя способами: <b>перетащите файл</b> на блок или <b>нажмите на блок</b> — откроется выбор файла. Картинка растягивается на весь блок (без сохранения пропорций). Верхний блок показывается и сохраняется <b>перевёрнутым вверх ногами</b> (поворот на 180°), нижний — как есть. Повторное добавление заменяет картинку в блоке.</p>
+        <p><b>Сохранение.</b> Кнопка <b>«⬇ Сохранить макет»</b> собирает итоговый PNG в исходном размере макета (1866×3543 px) и скачивает его как <code>Макет ЕПД с изображениями.png</code>. Всё выполняется локально в браузере.</p>
       </section>
 
     </div>
@@ -2264,6 +2339,10 @@
   const fsTree = document.getElementById('fsTree');
   const fsPath = document.getElementById('fsPath');
   const fsUpBtn = document.getElementById('fsUpBtn');
+  const fsSearchInput = document.getElementById('fsSearchInput');
+  const fsSearchBtn = document.getElementById('fsSearchBtn');
+  const fsSearchStopBtn = document.getElementById('fsSearchStopBtn');
+  const fsSearchResults = document.getElementById('fsSearchResults');
   const pdfPanel = document.getElementById('pdfPanel');
   const pdfFileName = document.getElementById('pdfFileName');
   const pdfFileMeta = document.getElementById('pdfFileMeta');
@@ -6908,7 +6987,9 @@
     indexToken: 0,
     indexState: null,
     // Открытая таблица (XLSX/XLS/CSV): книга, лист, строки
-    xls: null
+    xls: null,
+    // Поиск сразу по всем PDF-файлам архива
+    fsSearch: { token: 0, running: false, q: '', hits: [], files: 0, pages: 0 }
   };
 
   function fsEsc(s) {
@@ -7052,6 +7133,8 @@
     pdfPanel.style.display = 'none';
     xlsPanel.style.display = 'none';
     viewerState.xls = null;
+    resetFsSearch();
+    fsSearchInput.value = '';
     viewerBadge.style.display = '';
     viewerBadge.textContent = String(files.length);
     fsTree.innerHTML = '<div class="fs-empty">Чтение списка файлов…</div>';
@@ -7833,7 +7916,7 @@
   })();
 
   // Навигация по страницам PDF с клавиатуры (стрелки, PgUp/PgDn, Home/End).
-  // Работает только в режиме «Оптимизация и просмотр», когда PDF открыт
+  // Работает только в режиме «Просмотр файлов», когда PDF открыт
   // и фокус не находится в поле ввода.
   function isTypingTarget(el) {
     if (!el) return false;
@@ -7940,6 +8023,193 @@
     const order = visiblePageNumbers();
     const idx = order.indexOf(h.page);
     if (idx >= 0) renderPdfPage(idx);
+  });
+
+  // ================== ПОИСК ПО ВСЕМ PDF-ФАЙЛАМ АРХИВА ==================
+  // Перебирает все PDF из дерева файлов, читает текст страниц быстрым
+  // сканером FastPdfDoc порциями и показывает совпадения со ссылкой на файл
+  // и страницу. Поиск можно остановить кнопкой «Стоп».
+  const FS_SEARCH_MAX_HITS = 300;
+
+  function collectPdfNodes(node, acc = []) {
+    if (!node) return acc;
+    if (node.kind === 'file') {
+      if (node.ext === 'pdf') acc.push(node);
+      return acc;
+    }
+    for (const c of node.children || []) collectPdfNodes(c, acc);
+    return acc;
+  }
+
+  function resetFsSearch() {
+    viewerState.fsSearch.token++;
+    viewerState.fsSearch.running = false;
+    viewerState.fsSearch.hits = [];
+    fsSearchResults.classList.remove('open');
+    fsSearchResults.innerHTML = '';
+    fsSearchStopBtn.style.display = 'none';
+    fsSearchBtn.disabled = false;
+  }
+
+  function fsSearchNote(html) {
+    fsSearchResults.classList.add('open');
+    fsSearchResults.innerHTML = html;
+  }
+
+  function renderFsSearchHits(note) {
+    const hits = viewerState.fsSearch.hits;
+    if (!hits.length) {
+      fsSearchNote(note || '<div class="fs-empty">Ничего не найдено</div>');
+      return;
+    }
+    fsSearchResults.innerHTML = hits.map((h, i) =>
+      `<div class="fs-search-hit" data-hit="${i}">`
+      + `<span class="hit-file" title="${fsEsc(h.path)}">${fsEsc(h.name)}</span>`
+      + `<span class="hit-page">стр. ${h.page}</span>`
+      + `<span class="hit-text">${fsEsc(h.snippet)}</span></div>`).join('')
+      + (note || '');
+    fsSearchResults.classList.add('open');
+  }
+
+  async function doFsSearch() {
+    const q = fsSearchInput.value.trim().toLowerCase();
+    if (!q || q.length < 2) {
+      fsSearchNote('<div class="fs-empty">Введите слово или фрагмент (от 2 символов).</div>');
+      return;
+    }
+    const st = viewerState.fsSearch;
+    const token = ++st.token;
+    st.running = true;
+    st.q = q;
+    st.hits = [];
+    st.files = 0;
+    st.pages = 0;
+    fsSearchBtn.disabled = true;
+    fsSearchStopBtn.style.display = '';
+    const files = collectPdfNodes(viewerState.root);
+    if (!files.length) {
+      st.running = false;
+      fsSearchBtn.disabled = false;
+      fsSearchStopBtn.style.display = 'none';
+      fsSearchNote('<div class="fs-empty">В архиве нет PDF-файлов.</div>');
+      return;
+    }
+    const started = performance.now();
+    let limitReached = false;
+    const progress = (extra) => fsSearchNote(
+      `<div class="fs-empty">Поиск «${fsEsc(q)}»: файл ${Math.min(st.files + 1, files.length)} / ${files.length}`
+      + (extra ? ' · ' + extra : '') + ` · найдено: ${st.hits.length}…</div>`);
+
+    for (let fi = 0; fi < files.length; fi++) {
+      if (st.token !== token) return;
+      const node = files[fi];
+      progress(fsEsc(node.name));
+      await new Promise(r => setTimeout(r, 0));
+      if (st.token !== token) return;
+
+      let buf;
+      try { buf = await getFsFileBuffer(node); }
+      catch (e) { st.files++; continue; }
+
+      let fastDoc = null;
+      let doc = null;
+      try {
+        const fd = new FastPdfDoc(new Uint8Array(buf));
+        await fd.init();
+        if (fd.pages && fd.pages.length) fastDoc = fd;
+      } catch (e) { fastDoc = null; }
+      if (!fastDoc) {
+        try {
+          doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)), ...PDF_OPEN_OPTIONS }).promise;
+        } catch (e) { doc = null; }
+      }
+      const total = fastDoc ? fastDoc.pages.length : (doc ? doc.numPages : 0);
+
+      for (let i = 0; i < total; i++) {
+        if (st.token !== token) {
+          if (doc) { try { await doc.destroy(); } catch (e) { /* уже закрыт */ } }
+          return;
+        }
+        let text = '';
+        try {
+          if (fastDoc) {
+            const info = await fastDoc.getPageItems(i);
+            const parts = [];
+            for (const it of info.items) if (it.str) parts.push(it.str);
+            text = parts.join(' ').replace(/\s+/g, ' ').trim();
+          } else {
+            const page = await doc.getPage(i + 1);
+            const tc = await page.getTextContent(TEXT_OPTS);
+            text = tc.items.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+            page.cleanup();
+          }
+        } catch (e) { text = ''; }
+        st.pages++;
+        if (text) {
+          const low = text.toLowerCase();
+          let idx = low.indexOf(q);
+          while (idx >= 0) {
+            if (st.hits.length >= FS_SEARCH_MAX_HITS) { limitReached = true; break; }
+            const from = Math.max(0, idx - 45);
+            const to = Math.min(text.length, idx + q.length + 45);
+            st.hits.push({
+              path: node.path,
+              name: node.name,
+              page: i + 1,
+              snippet: (from > 0 ? '…' : '') + text.slice(from, to) + (to < text.length ? '…' : '')
+            });
+            idx = low.indexOf(q, idx + q.length);
+          }
+        }
+        if (limitReached) break;
+        if (st.pages % 8 === 0) {
+          if (st.token !== token) { if (doc) { try { await doc.destroy(); } catch (e) { /* уже закрыт */ } } return; }
+          progress(fsEsc(node.name));
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+      if (doc) { try { await doc.destroy(); } catch (e) { /* уже закрыт */ } }
+      st.files++;
+      if (limitReached) break;
+      if (st.token !== token) return;
+    }
+
+    st.running = false;
+    fsSearchBtn.disabled = false;
+    fsSearchStopBtn.style.display = 'none';
+    if (st.token !== token) return;
+    const ms = performance.now() - started;
+    const tail = limitReached
+      ? `<div class="fs-empty">Показаны первые ${FS_SEARCH_MAX_HITS} совпадений — уточните запрос.</div>`
+      : '';
+    const summary = `<div class="fs-empty">Найдено: ${st.hits.length} · проверено ${st.pages} стр. в ${st.files} файлах · ${(ms / 1000).toFixed(1)} с</div>`;
+    renderFsSearchHits(tail + summary);
+  }
+
+  fsSearchBtn.addEventListener('click', doFsSearch);
+  fsSearchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doFsSearch(); });
+  fsSearchStopBtn.addEventListener('click', () => {
+    const st = viewerState.fsSearch;
+    st.token++;
+    st.running = false;
+    fsSearchBtn.disabled = false;
+    fsSearchStopBtn.style.display = 'none';
+    renderFsSearchHits(`<div class="fs-empty">Поиск остановлен · найдено: ${st.hits.length}</div>`);
+  });
+  fsSearchResults.addEventListener('click', async (e) => {
+    const hitEl = e.target.closest('.fs-search-hit');
+    if (!hitEl) return;
+    const hit = viewerState.fsSearch.hits[Number(hitEl.dataset.hit)];
+    if (!hit) return;
+    const node = findFsNode(hit.path);
+    if (!node) return;
+    if (viewerState.openPdf !== node) {
+      await openViewerPdf(node);
+    }
+    if (viewerState.openPdf !== node) return;
+    const order = visiblePageNumbers();
+    const idx = order.indexOf(hit.page);
+    if (idx >= 0) await renderPdfPage(idx);
   });
 
   // ================== ОТМЕНА ДЕЙСТВИЙ ==================
@@ -8368,7 +8638,7 @@
     viewerState.opened = false;
 
     if (appMode === 'viewer') {
-      // Режим «Оптимизация и просмотр»: файлы открываются в файловом менеджере,
+      // Режим «Просмотр файлов»: файлы открываются в файловом менеджере,
       // без анализа по параметрам.
       viewerStarted = true;
       openViewerFiles(validFiles);
@@ -9037,6 +9307,8 @@
   const socialSaveBtn = document.getElementById('socialSaveBtn');
   const socialStatus = document.getElementById('socialStatus');
   const socialInputMaket = document.getElementById('socialFileInputMaket');
+  const socialInputTop = document.getElementById('socialFileInputTop');
+  const socialInputBottom = document.getElementById('socialFileInputBottom');
   const socialPickMaketBtn = document.getElementById('socialPickMaketBtn');
 
   function socialBlobToImage(blob) {
@@ -9096,13 +9368,13 @@
       socialState.topName = name;
       socialImgTop.src = img.src;
       socialZoneTop.classList.add('filled');
-      socialZoneTop.title = 'Верхний блок: ' + name + ' (перетащите другое изображение, чтобы заменить)';
+      socialZoneTop.title = 'Верхний блок: ' + name + ' (нажмите или перетащите другое изображение, чтобы заменить)';
     } else {
       socialState.bottomImg = img;
       socialState.bottomName = name;
       socialImgBottom.src = img.src;
       socialZoneBottom.classList.add('filled');
-      socialZoneBottom.title = 'Нижний блок: ' + name + ' (перетащите другое изображение, чтобы заменить)';
+      socialZoneBottom.title = 'Нижний блок: ' + name + ' (нажмите или перетащите другое изображение, чтобы заменить)';
     }
     updateSocialUi();
   }
@@ -9130,8 +9402,8 @@
     }
   }
 
-  // Перетаскивание картинки в блок
-  function bindSocialZone(zone, which) {
+  // Картинка в блок: перетаскиванием или по нажатию на блок (выбор файла)
+  function bindSocialZone(zone, which, input) {
     zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
     zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
     zone.addEventListener('drop', async (e) => {
@@ -9146,9 +9418,21 @@
         socialStatus.textContent = 'Не удалось открыть изображение: ' + ((err && err.message) || err);
       }
     });
+    zone.addEventListener('click', () => input.click());
+    input.addEventListener('change', async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        const img = await socialBlobToImage(file);
+        setSocialBlock(which, img, file.name);
+      } catch (err) {
+        socialStatus.textContent = 'Не удалось открыть изображение: ' + ((err && err.message) || err);
+      }
+      input.value = '';
+    });
   }
-  bindSocialZone(socialZoneTop, 'top');
-  bindSocialZone(socialZoneBottom, 'bottom');
+  bindSocialZone(socialZoneTop, 'top', socialInputTop);
+  bindSocialZone(socialZoneBottom, 'bottom', socialInputBottom);
 
   // Загрузка своего макета: перетаскиванием на пустое поле или кнопкой
   function bindSocialMaketDrop(el) {
