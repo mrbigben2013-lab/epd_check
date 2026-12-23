@@ -2018,18 +2018,6 @@
     </div>
     <input type="file" id="fileInput" accept=".zip,.rar,.pdf" multiple hidden />
   </div>
-  <button class="social-btn" type="button" id="cloudOpen">Сервер печати ЕПД</button>
-  <dialog id="cloudDialog" aria-labelledby="cloudTitle" style="margin:auto;padding:1.5rem;border:1px solid var(--border);border-radius:16px;width:min(36rem,92vw);max-height:85vh">
-    <h3 id="cloudTitle">Сервер печати ЕПД</h3>
-    <form id="cloudLogin" autocomplete="off">
-      <p><label>Логин <input name="login" required autocomplete="off"></label></p>
-      <p><label>Пароль <input name="secret" type="password" required autocomplete="off"></label></p>
-      <button class="social-btn" type="submit">Войти</button>
-    </form>
-    <p id="cloudMessage" role="status"></p><progress id="cloudProgress" hidden></progress>
-    <div id="cloudRows" style="max-height:42vh;overflow:auto"></div>
-    <button class="social-btn" id="cloudClose" type="button">Закрыть и выйти</button>
-  </dialog>
 
   <div class="loaded-files" id="loadedFiles" style="display:none;">
     <span class="loaded-files-head">Загруженные файлы</span>
@@ -2609,7 +2597,7 @@
         <h4>12. Режим «Социальная информация»</h4>
         <p>Вкладка <b>«Социальная информация»</b> показывает макет ЕПД с размерами (рассчитан на печать <b>237×450 мм</b>, ширина×высота) и двумя блоками — верхним и нижним. Макет загружается автоматически с GitHub при открытии вкладки; свой файл макета можно перетащить на поле макета или выбрать кнопкой <b>«Выбрать файл»</b>.</p>
         <p><b>Картинки и PDF в блоки.</b> Изображение или PDF-файл в верхний или нижний блок добавляется двумя способами: <b>перетащите файл</b> на блок или <b>нажмите на блок</b> — откроется выбор файла. Из PDF на блок ставится <b>первая страница</b> (она рендерится в картинку). Картинка растягивается на весь блок (без сохранения пропорций). Верхний блок показывается и сохраняется <b>перевёрнутым вверх ногами</b> (поворот на 180°), нижний — как есть. Повторное добавление заменяет содержимое блока.</p>
-        <p><b>Сохранение.</b> Кнопка <b>«⬇ Сохранить макет»</b> собирает итоговый PNG в исходном размере макета (1866×3543 px) и скачивает его как <code>Макет ЕПД с изображениями.png</code>. Всё выполняется локально в браузере.</p>
+        <p><b>Сохранение.</b> Выберите PNG, JPG, PDF или PSD рядом с кнопкой <b>«⬇ Сохранить макет»</b>. PDF рассчитан на печать 237×450 мм. В PSD макет и оба блока сведены в одно изображение. Всё выполняется локально в браузере.</p>
       </section>
 
     </div>
@@ -9323,7 +9311,7 @@
       const pageNum = 3 + i * 3;
       const contentNum = pageNum + 1;
       const imgNum = pageNum + 2;
-      const w = p.width, h = p.height;
+      const w = p.pageWidth ?? p.width, h = p.pageHeight ?? p.height;
 
       writeObj(pageNum, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] `
         + `/Resources << /XObject << /Im0 ${imgNum} 0 R >> >> /Contents ${contentNum} 0 R >>`);
@@ -9335,7 +9323,7 @@
       addStr('\nendstream\nendobj\n');
 
       objOffsets[imgNum] = length;
-      addStr(`${imgNum} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} `
+      addStr(`${imgNum} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.width} /Height ${p.height} `
         + `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>\nstream\n`);
       addBytes(p.jpeg);
       addStr('\nendstream\nendobj\n');
@@ -9606,97 +9594,6 @@
       fsSaveArchiveBtn.disabled = false;
     }
   });
-
-  // Отдельный локальный клиент: пароль живёт только до закрытия окна.
-  (() => {
-    const el = id => document.getElementById(id);
-    const dialog = el('cloudDialog'), form = el('cloudLogin'), rows = el('cloudRows');
-    const msg = el('cloudMessage'), progress = el('cloudProgress');
-    const root = '/remote.php/dav/files/E013B8A3-C8CE-4B97-B247-BB27C117C141/';
-    let auth, controller;
-    el('cloudOpen').onclick = () => {
-      form.hidden = false;
-      msg.textContent = 'Вход на rc-pechat.mos.ru с рабочего компьютера. Учётные данные не сохраняются.';
-      dialog.showModal();
-    };
-    el('cloudClose').onclick = () => dialog.close();
-    dialog.onclose = () => {
-      controller?.abort(); controller = null; auth = null; form.reset(); rows.replaceChildren(); progress.hidden = true;
-    };
-    async function request(kind, parts, signal) {
-      const listing = kind === 'list';
-      const url = 'https://rc-pechat.mos.ru' + root + parts.map(encodeURIComponent).join('/') + (listing && parts.length ? '/' : '');
-      const headers = {Authorization: 'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode(auth.user + ':' + auth.password)))};
-      if (listing) Object.assign(headers, {Depth:'1', 'Content-Type':'application/xml'});
-      let res;
-      try {
-        res = await fetch(url, {method:listing ? 'PROPFIND' : 'GET', headers, signal, credentials:'omit', redirect:'error', cache:'no-store', referrerPolicy:'no-referrer', body:listing ? '<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>' : undefined});
-      } catch (e) {
-        if (signal.aborted) throw e;
-        throw new Error('Браузер не получил ответ WebDAV. Проверьте рабочую сеть, сертификат и разрешение CORS для этой страницы.');
-      }
-      if (!res.ok) throw new Error(({401:'Неверный логин или пароль (может требоваться пароль приложения).',403:'Нет разрешения на доступ.',404:'Файл или папка не найдены.',502:'Сервер недоступен. Проверьте сеть, разрешённый IP и доверие к сертификату.'})[res.status] || `Ошибка ${res.status}`);
-      return res;
-    }
-    function button(label, fn, tip) {
-      const row = document.createElement('div'), b = document.createElement('button');
-      b.type = 'button'; b.className = 'social-btn'; b.textContent = label; b.onclick = fn;
-      if (tip) b.title = tip;
-      row.append(b); rows.append(row);
-    }
-    async function perform(fn) {
-      controller?.abort(); const own = new AbortController(); controller = own;
-      rows.inert = true;
-      try { await fn(own.signal); } catch (e) { if (!own.signal.aborted) msg.textContent = e.message; }
-      finally { if (controller === own) { rows.inert = false; progress.hidden = true; } }
-    }
-    const list = parts => perform(async signal => {
-      msg.textContent = 'Чтение папки…';
-      const xml = new DOMParser().parseFromString(await (await request('list', parts, signal)).text(), 'application/xml');
-      if (xml.documentElement.localName !== 'multistatus') throw new Error('Не удалось прочитать список папок.');
-      const prefix = root + parts.map(p => p + '/').join('');
-      const entries = [];
-      for (const item of xml.getElementsByTagNameNS('DAV:', 'response')) {
-        const href = item.getElementsByTagNameNS('DAV:', 'href')[0]?.textContent;
-        if (!href) continue;
-        const path = decodeURIComponent(new URL(href, 'https://rc-pechat.mos.ru').pathname).replace(/\/$/, '');
-        if (!path.startsWith(prefix)) continue;
-        const name = path.slice(prefix.length);
-        const folder = !!item.getElementsByTagNameNS('DAV:', 'collection').length;
-        if (name && !name.includes('/') && (folder || (/\.(zip|rar)$/i.test(name) && detectArchiveType(name)))) entries.push({name,folder});
-      }
-      form.hidden = true; rows.replaceChildren(); msg.textContent = '/' + parts.join('/') + (entries.length ? '' : ' — нет папок или подходящих архивов');
-      if (parts.length) button('↑ На уровень выше', () => list(parts.slice(0,-1)));
-      entries.sort((a,b) => Number(b.folder)-Number(a.folder) || a.name.localeCompare(b.name,'ru'));
-      for (const {name,folder} of entries) {
-        const next = [...parts,name];
-        if (folder) { button('📁 ' + name, () => list(next)); continue; }
-        const period = extractPeriod(name), area = extractArea(name);
-        button('⬇ ' + name, () => download(next), `Период: ${period.label || '—'}\nРайон: ${area.rayon || '—'}\nОкруг: ${area.okrug || '—'}\nНомер ссылки: ${extractTaskId(name,period.code)}`);
-      }
-    });
-    const download = parts => perform(async signal => {
-      const name = parts[parts.length-1];
-      msg.textContent = 'Запрашиваем ' + name; progress.removeAttribute('value'); progress.hidden = false;
-      const res = await request('file',parts,signal), total = Number(res.headers.get('Content-Length'));
-      let received = 0;
-      const stream = res.body.pipeThrough(new TransformStream({transform(chunk, out) {
-        received += chunk.byteLength;
-        if (total) { progress.max = total; progress.value = received; }
-        msg.textContent = `${name}: ${(received/1048576).toFixed(1)} МБ` + (total ? ` из ${(total/1048576).toFixed(1)} МБ` : '');
-        out.enqueue(chunk);
-      }}));
-      const blob = await new Response(stream).blob();
-      if (!received || (total && total !== received)) throw new Error('Архив получен не полностью.');
-      if (signal.aborted) return;
-      const file = new File([blob],name);
-      downloadBlob(file,name); dialog.close(); setAppMode('analysis'); await handleFiles([file]);
-    });
-    form.onsubmit = e => {
-      e.preventDefault(); auth = {user:form.elements.login.value.trim(),password:form.elements.secret.value};
-      form.elements.secret.value = ''; list([]);
-    };
-  })();
 
   async function handleFiles(files) {
     if (!window.JSZip || !window.pdfjsLib || !window.XLSX) {
@@ -10643,14 +10540,40 @@
     socialStatus.textContent = 'Формирование макета…';
     try {
       const canvas = buildSocialCanvas();
-      const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-      if (!blob) throw new Error('не удалось сформировать PNG');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'Макет ЕПД с изображениями.png';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      socialStatus.textContent = `Макет сохранён: ${canvas.width}×${canvas.height}, ${(blob.size / 1024).toFixed(0)} КБ`;
+      const fmt = socialSaveFmt.value;
+      const { width, height } = canvas;
+      let blob;
+      if (fmt !== 'png') {
+        const ctx = canvas.getContext('2d');
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, width, height);
+      }
+      if (fmt === 'psd') {
+        if (width > 30000 || height > 30000) throw new Error('Размер превышает предел формата PSD');
+        // PSD v1: сведённое RGB-изображение, несжатые каналы R, G, B.
+        const header = new Uint8Array(40), view = new DataView(header.buffer);
+        header.set([56, 66, 80, 83]);
+        view.setUint16(4, 1); view.setUint16(12, 3);
+        view.setUint32(14, height); view.setUint32(18, width);
+        view.setUint16(22, 8); view.setUint16(24, 3);
+        const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+        const n = width * height, rgb = new Uint8Array(n * 3);
+        for (let i = 0; i < n; i++) {
+          rgb[i] = pixels[i*4]; rgb[n+i] = pixels[i*4+1]; rgb[2*n+i] = pixels[i*4+2];
+        }
+        blob = new Blob([header, rgb], {type:'image/vnd.adobe.photoshop'});
+      } else {
+        const mime = fmt === 'png' ? 'image/png' : 'image/jpeg';
+        blob = await new Promise(r => canvas.toBlob(r, mime, 0.97));
+        if (!blob || blob.type !== mime) throw new Error('Браузер не поддерживает выбранный формат');
+        if (fmt === 'pdf') {
+          const jpeg = new Uint8Array(await blob.arrayBuffer());
+          blob = new Blob([buildPdfFromJpegs([{jpeg, width, height, pageWidth:237*72/25.4, pageHeight:450*72/25.4}])], {type:'application/pdf'});
+        }
+      }
+      downloadBlob(blob, `Макет ЕПД с изображениями.${fmt}`);
+      socialStatus.textContent = `Макет ${fmt.toUpperCase()}: ${width}×${height}, ${(blob.size / 1024).toFixed(0)} КБ`;
     } catch (err) {
       socialStatus.textContent = 'Ошибка сохранения: ' + ((err && err.message) || err);
     } finally {
