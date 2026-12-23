@@ -1710,6 +1710,18 @@
     }
     .social-btn.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
     .social-save { width: 100%; padding: 10px 14px; font-size: 13px; margin-top: 10px; }
+    .social-save-row { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
+    .social-save-row .social-save { flex: 1; margin-top: 0; }
+    .social-save-fmt {
+      font-size: 13px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-family: inherit;
+      cursor: pointer;
+    }
     .social-status { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.45; }
     @media (max-width: 960px) {
       .social-wrap { grid-template-columns: 1fr; }
@@ -2006,6 +2018,18 @@
     </div>
     <input type="file" id="fileInput" accept=".zip,.rar,.pdf" multiple hidden />
   </div>
+  <button class="social-btn" type="button" id="cloudOpen">Сервер печати ЕПД</button>
+  <dialog id="cloudDialog" aria-labelledby="cloudTitle" style="margin:auto;padding:1.5rem;border:1px solid var(--border);border-radius:16px;width:min(36rem,92vw);max-height:85vh">
+    <h3 id="cloudTitle">Сервер печати ЕПД</h3>
+    <form id="cloudLogin" autocomplete="off">
+      <p><label>Логин <input name="login" required autocomplete="off"></label></p>
+      <p><label>Пароль <input name="secret" type="password" required autocomplete="off"></label></p>
+      <button class="social-btn" type="submit">Войти</button>
+    </form>
+    <p id="cloudMessage" role="status"></p><progress id="cloudProgress" hidden></progress>
+    <div id="cloudRows" style="max-height:42vh;overflow:auto"></div>
+    <button class="social-btn" id="cloudClose" type="button">Закрыть и выйти</button>
+  </dialog>
 
   <div class="loaded-files" id="loadedFiles" style="display:none;">
     <span class="loaded-files-head">Загруженные файлы</span>
@@ -2389,7 +2413,15 @@
               <small>перетащите картинку или PDF прямо на верхний или нижний блок — файл растянется на блок. Из PDF берётся первая страница. Верхний блок переворачивается вверх ногами, нижний встаёт как есть.</small>
             </div>
           </div>
-          <button type="button" class="social-btn primary social-save" id="socialSaveBtn" disabled>⬇ Сохранить макет</button>
+          <div class="social-save-row">
+            <button type="button" class="social-btn primary social-save" id="socialSaveBtn" disabled>⬇ Сохранить макет</button>
+            <select class="social-save-fmt" id="socialSaveFmt" aria-label="Формат файла">
+              <option value="png">PNG</option>
+              <option value="jpg">JPG</option>
+              <option value="pdf">PDF</option>
+              <option value="psd">PSD</option>
+            </select>
+          </div>
           <div class="social-status" id="socialStatus">Перетащите картинки или PDF в блоки на макете — они растянутся на блок и покажутся в результате.</div>
         </div>
       </div>
@@ -9575,6 +9607,97 @@
     }
   });
 
+  // Отдельный локальный клиент: пароль живёт только до закрытия окна.
+  (() => {
+    const el = id => document.getElementById(id);
+    const dialog = el('cloudDialog'), form = el('cloudLogin'), rows = el('cloudRows');
+    const msg = el('cloudMessage'), progress = el('cloudProgress');
+    const root = '/remote.php/dav/files/E013B8A3-C8CE-4B97-B247-BB27C117C141/';
+    let auth, controller;
+    el('cloudOpen').onclick = () => {
+      form.hidden = false;
+      msg.textContent = 'Вход на rc-pechat.mos.ru с рабочего компьютера. Учётные данные не сохраняются.';
+      dialog.showModal();
+    };
+    el('cloudClose').onclick = () => dialog.close();
+    dialog.onclose = () => {
+      controller?.abort(); controller = null; auth = null; form.reset(); rows.replaceChildren(); progress.hidden = true;
+    };
+    async function request(kind, parts, signal) {
+      const listing = kind === 'list';
+      const url = 'https://rc-pechat.mos.ru' + root + parts.map(encodeURIComponent).join('/') + (listing && parts.length ? '/' : '');
+      const headers = {Authorization: 'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode(auth.user + ':' + auth.password)))};
+      if (listing) Object.assign(headers, {Depth:'1', 'Content-Type':'application/xml'});
+      let res;
+      try {
+        res = await fetch(url, {method:listing ? 'PROPFIND' : 'GET', headers, signal, credentials:'omit', redirect:'error', cache:'no-store', referrerPolicy:'no-referrer', body:listing ? '<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>' : undefined});
+      } catch (e) {
+        if (signal.aborted) throw e;
+        throw new Error('Браузер не получил ответ WebDAV. Проверьте рабочую сеть, сертификат и разрешение CORS для этой страницы.');
+      }
+      if (!res.ok) throw new Error(({401:'Неверный логин или пароль (может требоваться пароль приложения).',403:'Нет разрешения на доступ.',404:'Файл или папка не найдены.',502:'Сервер недоступен. Проверьте сеть, разрешённый IP и доверие к сертификату.'})[res.status] || `Ошибка ${res.status}`);
+      return res;
+    }
+    function button(label, fn, tip) {
+      const row = document.createElement('div'), b = document.createElement('button');
+      b.type = 'button'; b.className = 'social-btn'; b.textContent = label; b.onclick = fn;
+      if (tip) b.title = tip;
+      row.append(b); rows.append(row);
+    }
+    async function perform(fn) {
+      controller?.abort(); const own = new AbortController(); controller = own;
+      rows.inert = true;
+      try { await fn(own.signal); } catch (e) { if (!own.signal.aborted) msg.textContent = e.message; }
+      finally { if (controller === own) { rows.inert = false; progress.hidden = true; } }
+    }
+    const list = parts => perform(async signal => {
+      msg.textContent = 'Чтение папки…';
+      const xml = new DOMParser().parseFromString(await (await request('list', parts, signal)).text(), 'application/xml');
+      if (xml.documentElement.localName !== 'multistatus') throw new Error('Не удалось прочитать список папок.');
+      const prefix = root + parts.map(p => p + '/').join('');
+      const entries = [];
+      for (const item of xml.getElementsByTagNameNS('DAV:', 'response')) {
+        const href = item.getElementsByTagNameNS('DAV:', 'href')[0]?.textContent;
+        if (!href) continue;
+        const path = decodeURIComponent(new URL(href, 'https://rc-pechat.mos.ru').pathname).replace(/\/$/, '');
+        if (!path.startsWith(prefix)) continue;
+        const name = path.slice(prefix.length);
+        const folder = !!item.getElementsByTagNameNS('DAV:', 'collection').length;
+        if (name && !name.includes('/') && (folder || (/\.(zip|rar)$/i.test(name) && detectArchiveType(name)))) entries.push({name,folder});
+      }
+      form.hidden = true; rows.replaceChildren(); msg.textContent = '/' + parts.join('/') + (entries.length ? '' : ' — нет папок или подходящих архивов');
+      if (parts.length) button('↑ На уровень выше', () => list(parts.slice(0,-1)));
+      entries.sort((a,b) => Number(b.folder)-Number(a.folder) || a.name.localeCompare(b.name,'ru'));
+      for (const {name,folder} of entries) {
+        const next = [...parts,name];
+        if (folder) { button('📁 ' + name, () => list(next)); continue; }
+        const period = extractPeriod(name), area = extractArea(name);
+        button('⬇ ' + name, () => download(next), `Период: ${period.label || '—'}\nРайон: ${area.rayon || '—'}\nОкруг: ${area.okrug || '—'}\nНомер ссылки: ${extractTaskId(name,period.code)}`);
+      }
+    });
+    const download = parts => perform(async signal => {
+      const name = parts[parts.length-1];
+      msg.textContent = 'Запрашиваем ' + name; progress.removeAttribute('value'); progress.hidden = false;
+      const res = await request('file',parts,signal), total = Number(res.headers.get('Content-Length'));
+      let received = 0;
+      const stream = res.body.pipeThrough(new TransformStream({transform(chunk, out) {
+        received += chunk.byteLength;
+        if (total) { progress.max = total; progress.value = received; }
+        msg.textContent = `${name}: ${(received/1048576).toFixed(1)} МБ` + (total ? ` из ${(total/1048576).toFixed(1)} МБ` : '');
+        out.enqueue(chunk);
+      }}));
+      const blob = await new Response(stream).blob();
+      if (!received || (total && total !== received)) throw new Error('Архив получен не полностью.');
+      if (signal.aborted) return;
+      const file = new File([blob],name);
+      downloadBlob(file,name); dialog.close(); setAppMode('analysis'); await handleFiles([file]);
+    });
+    form.onsubmit = e => {
+      e.preventDefault(); auth = {user:form.elements.login.value.trim(),password:form.elements.secret.value};
+      form.elements.secret.value = ''; list([]);
+    };
+  })();
+
   async function handleFiles(files) {
     if (!window.JSZip || !window.pdfjsLib || !window.XLSX) {
       alert('Библиотеки анализа еще загружаются, подождите 2-3 секунды и выберите файлы снова.');
@@ -10268,6 +10391,7 @@
   const socialImgTop = document.getElementById('socialImgTop');
   const socialImgBottom = document.getElementById('socialImgBottom');
   const socialSaveBtn = document.getElementById('socialSaveBtn');
+  const socialSaveFmt = document.getElementById('socialSaveFmt');
   const socialStatus = document.getElementById('socialStatus');
   const socialInputMaket = document.getElementById('socialFileInputMaket');
   const socialInputTop = document.getElementById('socialFileInputTop');
